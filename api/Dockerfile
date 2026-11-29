@@ -25,11 +25,22 @@ RUN if [ "$SKIP_TESTS" = "1" ]; then echo "⚠️  TESTS SKIPPED (SKIP_TESTS=1)"
 
 # ---- runtime ----
 FROM node:22-alpine
-# Correctifs OS + npm à jour : le démarrage fait `npx prisma db push`, npm doit
-# rester — mais celui embarqué par l'image Node porte des CVE (tar, pacote…).
+# Correctifs OS + retrait de npm/yarn : npm (et ses deps embarquées : undici via
+# node-gyp, glob, minimatch…) traînait des CVE sans servir au runtime. Le
+# démarrage (`npx prisma db push`) et les scripts d'ops passent par un shim
+# `npx` minimal qui n'exécute QUE des binaires locaux de node_modules/.bin
+# (jamais de téléchargement depuis le registre).
 RUN apk upgrade --no-cache && apk add --no-cache openssl \
- && npm install -g npm@12.2.1 && npm cache clean --force \
- && rm -rf /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
+           /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-* \
+ && printf '%s\n' '#!/bin/sh' \
+      '# npx shim: run a local node_modules/.bin binary only (npm removed from image).' \
+      'bin="$1"; [ -n "$bin" ] || { echo "npx shim: missing command" >&2; exit 2; }; shift' \
+      'for d in ./node_modules/.bin /app/api/node_modules/.bin /app/node_modules/.bin; do' \
+      '  [ -x "$d/$bin" ] && exec "$d/$bin" "$@"' \
+      'done' \
+      'echo "npx shim: $bin not found in node_modules/.bin (npm is not installed in this image)" >&2; exit 127' \
+      > /usr/local/bin/npx && chmod 755 /usr/local/bin/npx
 WORKDIR /app
 ENV NODE_ENV=production
 # Version de PUSH (convention yyyy-mm-dd-nbpushtoday) injectée au build et

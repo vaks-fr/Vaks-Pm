@@ -51,6 +51,9 @@ export interface SamlTransaction {
   providerSlug: string;
   tenantSlug: string | null;
   callbackUrl: string;
+  /** ID de l'AuthnRequest émise pour CE RelayState : la réponse de l'IdP doit
+   *  porter `InResponseTo` = cet ID (lie l'assertion à la transaction). */
+  requestId?: string;
   createdAt: number;
 }
 

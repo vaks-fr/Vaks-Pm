@@ -20,6 +20,7 @@ export class SsoStateService implements OnModuleDestroy {
   private static readonly TTL_SEC = 600; // 10 min pour compléter le flow
   private static readonly PREFIX = 'sso:oidc:state:';
   private static readonly SAML_PREFIX = 'sso:saml:state:';
+  private static readonly SAML_ASSERTION_PREFIX = 'sso:saml:assertion:';
 
   constructor(config: ConfigService) {
     this.redis = new Redis(config.get<string>('redisUrl') ?? 'redis://redis:6379', {
@@ -82,6 +83,36 @@ export class SsoStateService implements OnModuleDestroy {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Rattache l'ID de l'AuthnRequest à la transaction SAML (connu seulement une
+   * fois l'URL d'autorisation générée). Conserve le TTL restant. `false` si la
+   * transaction a disparu entre-temps.
+   */
+  async attachSamlRequestId(state: string, requestId: string): Promise<boolean> {
+    const key = SsoStateService.SAML_PREFIX + state;
+    const raw = await this.redis.get(key);
+    if (!raw) return false;
+    const tx = JSON.parse(raw) as SamlTransaction;
+    tx.requestId = requestId;
+    const ok = await this.redis.set(key, JSON.stringify(tx), 'KEEPTTL', 'XX');
+    return ok === 'OK';
+  }
+
+  /**
+   * Marque une assertion SAML comme consommée (usage unique, multi-réplica).
+   * `true` = première présentation ; `false` = déjà vue → rejeu.
+   */
+  async markSamlAssertionUsed(assertionId: string, ttlSec: number): Promise<boolean> {
+    const ok = await this.redis.set(
+      SsoStateService.SAML_ASSERTION_PREFIX + assertionId,
+      '1',
+      'EX',
+      Math.max(60, Math.ceil(ttlSec)),
+      'NX',
+    );
+    return ok === 'OK';
   }
 
   async onModuleDestroy() {

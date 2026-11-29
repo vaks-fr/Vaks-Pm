@@ -2,6 +2,42 @@
 
 User-facing changes, most recent first.
 
+## 2026-11-29-3 — 2026-11-29
+
+### Security
+- **Project roles are now enforced as a ceiling.** An organization member who is
+  added to a project as **Viewer** or **Guest** can no longer edit, create or
+  delete that project's tasks, comment on them or manage their attachments.
+  They can still view the project and log their own time. Organization-level
+  managers (Org Admin, Portfolio Manager, Team Manager) are not affected.
+- **Project roles now apply on every task, comment and attachment action.** A
+  Project Manager can, for example, delete a task of their own project even if
+  their organization role is the default Org Member.
+- **Single sign-on hardening**: stricter validation of the endpoints advertised
+  by an OpenID Connect identity provider, and SAML responses can no longer be
+  replayed.
+- **Container images rebuilt** on fresh base images: at release time, the `api`,
+  `web`, `worker` and `mcp` images show no known medium, high or critical
+  vulnerabilities. `npm` is no longer shipped in the `api` image.
+- **Reverse proxy upgraded to Traefik v3.7.20.**
+- The web server no longer discloses its version.
+- **Upgrading is recommended for every installation.**
+
+### Fixes
+- **Real-time project updates work again**: opening a project no longer fails
+  to subscribe to its live updates (board, task changes made by other users).
+
+### Upgrade notes
+- **Cross-origin access (CORS) is now disabled by default in production.** The
+  web app is served from the same origin as the API and needs nothing. If you
+  call the API from a browser on another origin, set `CORS_ORIGIN` (a
+  comma-separated list of allowed origins is accepted).
+- The `api` container no longer contains `npm`. `npx prisma …` still works for
+  database maintenance; downloading other packages with `npx` from inside that
+  container is no longer possible.
+- Review project memberships where organization members were set as Viewer or
+  Guest: they now really are read-only on those projects.
+
 ## 2026-11-29-1 — 2026-11-29
 
 ### Security

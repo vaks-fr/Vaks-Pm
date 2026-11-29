@@ -2,6 +2,21 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Permission } from '@vaks-pm/shared';
 
+/**
+ * Écritures de contenu projet plafonnées par le rôle projet explicite
+ * (cf. {@link RbacService.getEffectivePermissions}). `time:log` n'en fait
+ * volontairement PAS partie : un viewer d'un projet facturable continue de
+ * pouvoir saisir son temps (règle « view + log time »).
+ */
+export const PROJECT_ROLE_CAPPED: readonly Permission[] = [
+  'task:create',
+  'task:update',
+  'task:delete',
+  'task:review',
+  'comment:create',
+  'attachment:manage',
+] as Permission[];
+
 @Injectable()
 export class RbacService {
   constructor(private readonly prisma: PrismaService) {}
@@ -32,12 +47,17 @@ export class RbacService {
     }
 
     if (projectId) {
+      // Permissions des rôles projet explicites (direct + hérités d'équipe).
+      // `null` = aucun rôle projet explicite sur ce projet.
+      let projectRolePerms: Set<Permission> | null = null;
+
       const pm = await this.prisma.projectMember.findFirst({
         where: { projectId, userId },
         include: { role: true },
       });
       if (pm) {
-        for (const p of pm.role.permissions) perms.add(p as Permission);
+        projectRolePerms = new Set<Permission>();
+        for (const p of pm.role.permissions) projectRolePerms.add(p as Permission);
       }
 
       // Rôle hérité d'une équipe assignée au projet (ProjectTeam.roleId) : tout
@@ -52,7 +72,26 @@ export class RbacService {
         include: { role: true },
       });
       for (const link of teamLinks) {
-        if (link.role) for (const p of link.role.permissions) perms.add(p as Permission);
+        if (!link.role) continue;
+        projectRolePerms ??= new Set<Permission>();
+        for (const p of link.role.permissions) projectRolePerms.add(p as Permission);
+      }
+
+      if (projectRolePerms) {
+        for (const p of projectRolePerms) perms.add(p);
+        // SÉCURITÉ — le rôle projet est un PLAFOND pour les écritures de contenu
+        // projet d'un rôle org non-manager. Sans ça, un ORG_MEMBER (qui porte
+        // task:update / comment:create / attachment:manage au niveau org) posé
+        // VIEWER/GUEST sur un projet gardait ces droits via son rôle org : le rôle
+        // projet restrictif n'avait aucun effet. Les rôles org manager (porteurs
+        // de task:delete : ORG_ADMIN, PORTFOLIO_MANAGER, TEAM_MANAGER) gardent la
+        // main sur tous les projets — ce plafond ne les concerne pas.
+        const orgIsManager = !!membership?.role.permissions.includes('task:delete');
+        if (!orgIsManager) {
+          for (const p of PROJECT_ROLE_CAPPED) {
+            if (!projectRolePerms.has(p)) perms.delete(p);
+          }
+        }
       }
     }
 

@@ -7,6 +7,8 @@
 server {
   listen 80;
   server_name _;
+  # Ne pas divulguer la version de nginx (en-tête Server, pages d'erreur).
+  server_tokens off;
   root /usr/share/nginx/html;
   index index.html;
 

@@ -105,7 +105,7 @@ configs:
 
 services:
   traefik:
-    image: traefik:v3.7.16
+    image: traefik:v3.7.20
     command:
       - --providers.file.filename=/etc/traefik/dynamic.yml
       - --providers.file.watch=true

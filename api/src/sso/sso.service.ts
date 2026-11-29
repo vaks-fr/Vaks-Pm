@@ -198,7 +198,14 @@ export class SsoService {
       tenantSlug: this.tenantCtx.currentSlug(),
       callbackUrl,
     });
-    return this.saml.authorizeUrl(provider, callbackUrl, relayState);
+    const { url, requestId } = await this.saml.authorizeUrl(provider, callbackUrl, relayState);
+    // Lie l'AuthnRequest au RelayState : au callback, la réponse devra porter
+    // `InResponseTo` = requestId (une SAMLResponse volée ne peut plus être
+    // présentée avec un RelayState frais obtenu par l'attaquant).
+    if (!(await this.state.attachSamlRequestId(relayState, requestId))) {
+      throw new BadRequestException('Impossible de préparer la session SAML.');
+    }
+    return url;
   }
 
   /**
@@ -223,7 +230,27 @@ export class SsoService {
       ip: (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() || req.ip,
       userAgent: String(req.headers['user-agent'] ?? ''),
     };
-    const claims = await this.saml.validateCallback(provider, tx.callbackUrl, body);
+    const validated = await this.saml.validateCallback(provider, tx.callbackUrl, body);
+    // SÉCURITÉ (audit 2026-11) — anti-rejeu d'assertion. Le RelayState one-shot
+    // seul ne suffisait pas : il n'était pas lié à l'assertion, donc une
+    // SAMLResponse interceptée restait rejouable (jusqu'à NotOnOrAfter) avec un
+    // RelayState frais. On exige désormais :
+    //  1. InResponseTo = ID de l'AuthnRequest émise pour CE RelayState ;
+    //  2. une Assertion/@ID jamais vue (registre Redis, usage unique).
+    if (!tx.requestId || validated.inResponseTo !== tx.requestId) {
+      this.logger.warn(
+        `SAML response rejected: InResponseTo does not match the AuthnRequest bound to this RelayState (idp=${slug})`,
+      );
+      throw new BadRequestException("Réponse SAML non liée à cette session (rejeu ?).");
+    }
+    if (!validated.assertionId) {
+      throw new BadRequestException('Assertion SAML sans identifiant.');
+    }
+    if (!(await this.state.markSamlAssertionUsed(`${slug}:${validated.assertionId}`, validated.replayWindowSec))) {
+      this.logger.warn(`SAML assertion replay blocked (idp=${slug})`);
+      throw new BadRequestException('Assertion SAML déjà utilisée (rejeu).');
+    }
+    const claims = validated.claims;
     const result = await this.provisioning.provision(provider, claims, meta);
     const tokens = await this.auth.issueTokensForUser(result.userId, {
       userAgent: meta.userAgent,

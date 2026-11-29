@@ -9,30 +9,75 @@ import { Permission, PERMISSIONS, permissionsForCapabilities } from '@vaks-pm/sh
 import { PERMISSIONS_KEY } from './require-permissions.decorator';
 import { PROJECT_ACCESS_KEY, ProjectAccessSource } from './project-access.decorator';
 import { RbacService } from './rbac.service';
+import { ProjectAccessService } from './project-access.service';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 @Injectable()
 export class PermissionsGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly rbac: RbacService,
+    private readonly access: ProjectAccessService,
   ) {}
 
-  /** `body.<key>` uniquement pour les routes déclarant `fromProjectBody(key)`. */
-  private projectIdFromDeclaredBody(
+  /**
+   * Projet ciblé par la requête, pour évaluer le rôle PROJET de l'appelant.
+   *
+   *  - `params.projectId` (URL) ;
+   *  - `body.<key>` UNIQUEMENT pour une route déclarant `fromProjectBody(key)` ;
+   *  - le projet RÉEL d'une entité déclarée via `@ProjectAccess` (task / comment /
+   *    dependency / attachment / allocation / timeEntry, en param, query ou body)
+   *    → les routes par id (`/tasks/:taskId`, `/attachments/:id`…) tiennent
+   *    enfin compte du rôle projet (un PM « Org Member » peut supprimer une
+   *    tâche de SON projet ; un VIEWER y est plafonné). Résolu depuis la base,
+   *    jamais affirmé par le client → pas de rejeu du piège body-projectId.
+   *
+   * Si les sources désignent des projets DIFFÉRENTS, aucun scope projet n'est
+   * retenu (rôle org seul — conservateur) ; la ProjectAccessGuard contrôle
+   * de toute façon l'appartenance à chacun.
+   */
+  private async resolveTargetProject(
     ctx: ExecutionContext,
-    req: { body?: Record<string, unknown> },
-  ): string | undefined {
+    req: {
+      params?: Record<string, unknown>;
+      body?: Record<string, unknown>;
+      query?: Record<string, unknown>;
+    },
+    orgId: string,
+  ): Promise<string | undefined> {
+    const p = req.params?.projectId;
+    const paramPid = typeof p === 'string' && p ? p : undefined;
+    let bodyPid: string | undefined;
+    const entityPids = new Set<string>();
+
     const sources =
       this.reflector.getAllAndOverride<ProjectAccessSource[] | undefined>(PROJECT_ACCESS_KEY, [
         ctx.getHandler(),
         ctx.getClass(),
       ]) ?? [];
     for (const s of sources) {
-      if (s.kind !== 'project' || s.in !== 'body') continue;
-      const v = req.body?.[s.key];
-      if (typeof v === 'string' && v) return v;
+      const bag = s.in === 'body' ? req.body : s.in === 'query' ? req.query : req.params;
+      const raw = bag?.[s.key];
+      if (typeof raw !== 'string' || !raw) continue;
+      if (s.kind === 'project') {
+        // projectId affirmé par le client : seulement l'URL (déjà lue) ou un
+        // body explicitement déclaré — jamais la query.
+        if (s.in === 'body') bodyPid ??= raw;
+        continue;
+      }
+      if (!UUID_RE.test(raw)) continue;
+      const pid = await this.access.resolveProjectId(orgId, s.kind, raw);
+      if (pid) entityPids.add(pid);
     }
-    return undefined;
+    // L'URL fait foi (prime sur un body déclaré), sauf si une entité ciblée
+    // appartient à un AUTRE projet → aucun scope projet (rôle org seul).
+    if (paramPid) {
+      return [...entityPids].every((pid) => pid === paramPid) ? paramPid : undefined;
+    }
+    const candidates = new Set(entityPids);
+    if (bodyPid) candidates.add(bodyPid);
+    return candidates.size === 1 ? [...candidates][0] : undefined;
   }
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -53,7 +98,7 @@ export class PermissionsGuard implements CanActivate {
     // corps d'un DELETE, donc lire `req.body.projectId` partout permettait à un
     // PM du projet X d'emporter ses droits projet (task:delete, allocation:manage…)
     // sur une route visant une entité du projet Y en glissant `{"projectId": X}`.
-    const projectId = req.params?.projectId ?? this.projectIdFromDeclaredBody(ctx, req);
+    const projectId = await this.resolveTargetProject(ctx, req, user.orgId);
     const teamId = req.params?.teamId;
 
     // Jeton d'API : droits = scopes du jeton (ORG) ou RBAC du user ∩ scopes

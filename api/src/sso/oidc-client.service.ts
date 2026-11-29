@@ -6,6 +6,7 @@ import type { IdentityProvider } from '@db';
 import { TenantCryptoService } from '../common/crypto/tenant-crypto.service';
 import { signClientAssertion } from '../common/entra/client-assertion';
 import { ClaimMappings, ENTRA_CLAIM_DEFAULTS, NormalizedClaims } from './sso.types';
+import { assertSafeExternalUrlResolved, safeFetch } from '../common/url-guard';
 
 /** Credential certificat résolue (mode private_key_jwt). */
 interface CertCredential {
@@ -109,7 +110,7 @@ export class OidcClientService {
     ) {
       return hit.client;
     }
-    const issuer = await Issuer.discover(provider.oidcDiscoveryUrl);
+    const issuer = await this.discoverSafely(provider.oidcDiscoveryUrl);
     const client = new issuer.Client({
       client_id: provider.oidcClientId,
       ...(cert ? { token_endpoint_auth_method: 'none' as const } : { client_secret: secret }),
@@ -118,6 +119,42 @@ export class OidcClientService {
     });
     this.cache.set(cacheKey, { client, fetchedAt: Date.now(), fingerprint });
     return client;
+  }
+
+  /**
+   * Découverte OIDC durcie anti-SSRF. La discovery URL n'était filtrée qu'à
+   * l'enregistrement (nom d'hôte littéral, sans DNS), et les endpoints QU'ELLE
+   * RENVOIE (`token_endpoint`, `jwks_uri`, `userinfo_endpoint`) jamais : un admin
+   * de tenant (mode SaaS mutualisé) pouvait publier un document de discovery
+   * pointant vers une adresse interne (169.254.169.254, services Swarm…) que
+   * l'API appelait ensuite côté serveur. Désormais chaque cible appelée par le
+   * serveur est validée (https + résolution DNS hors plages privées) AVANT tout
+   * appel ; un échec lève et rien n'est mis en cache.
+   */
+  private async discoverSafely(discoveryUrl: string): Promise<Issuer<Client>> {
+    await this.assertSafeOidcUrl(discoveryUrl, 'discovery URL');
+    const issuer = await Issuer.discover(discoveryUrl);
+    const meta = issuer.metadata;
+    for (const key of ['token_endpoint', 'jwks_uri', 'userinfo_endpoint'] as const) {
+      const v = meta[key];
+      if (v == null) continue;
+      if (typeof v !== 'string') {
+        throw new BadRequestException(`Métadonnées OIDC invalides (${key}).`);
+      }
+      await this.assertSafeOidcUrl(v, key);
+    }
+    return issuer;
+  }
+
+  private async assertSafeOidcUrl(raw: string, label: string): Promise<void> {
+    try {
+      await assertSafeExternalUrlResolved(raw, { httpsOnly: true });
+    } catch (e) {
+      this.logger.warn(`OIDC ${label} rejected by SSRF guard: ${(e as Error).message}`);
+      throw new BadRequestException(
+        `Configuration OIDC refusée : ${label} doit être une URL https publique (${(e as Error).message})`,
+      );
+    }
   }
 
   /** Génère un couple PKCE (verifier secret + challenge à envoyer). */
@@ -246,7 +283,10 @@ export class OidcClientService {
     const timer = setTimeout(() => ctrl.abort(), 15_000);
     let res: Response;
     try {
-      res = await fetch(tokenEndpoint, {
+      // safeFetch : re-valide la cible (DNS) et suit les redirections à la main
+      // en re-validant chaque `Location` (pas de 302 vers une IP interne).
+      res = await safeFetch(tokenEndpoint, {
+        httpsOnly: true,
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: form.toString(),
@@ -345,7 +385,7 @@ export class OidcClientService {
   /** Test de connectivité : la découverte aboutit-elle ? (utilisé par l'admin). */
   async testDiscovery(discoveryUrl: string): Promise<{ ok: boolean; issuer?: string; error?: string }> {
     try {
-      const issuer = await Issuer.discover(discoveryUrl);
+      const issuer = await this.discoverSafely(discoveryUrl);
       return { ok: true, issuer: String(issuer.metadata.issuer) };
     } catch (e) {
       return { ok: false, error: (e as Error).message };

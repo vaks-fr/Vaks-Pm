@@ -2,7 +2,19 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { SAML, SamlConfig } from '@node-saml/node-saml';
 import type { IdentityProvider } from '@db';
+import { inflateRawSync } from 'zlib';
 import { ClaimMappings, ENTRA_SAML_DEFAULTS, NormalizedClaims } from './sso.types';
+
+/** Résultat d'une validation ACS : claims + éléments de l'anti-rejeu. */
+export interface SamlValidated {
+  claims: NormalizedClaims;
+  /** `Response/@InResponseTo` (ID de l'AuthnRequest d'origine), null si absent. */
+  inResponseTo: string | null;
+  /** `Assertion/@ID`, null si introuvable. */
+  assertionId: string | null;
+  /** Durée (s) pendant laquelle l'assertion resterait acceptée. */
+  replayWindowSec: number;
+}
 
 /**
  * Enveloppe `@node-saml/node-saml` (SAML 2.0). Comme pour OIDC, on pilote la lib
@@ -53,9 +65,10 @@ export class SamlClientService {
       audience: issuer,
       signatureAlgorithm: 'sha256',
       digestAlgorithm: 'sha256',
-      // Anti-replay porté par notre RelayState one-shot (Redis), multi-réplica :
-      // node-saml exige un CacheProvider partagé pour InResponseTo, on s'appuie
-      // donc sur le consume one-shot du RelayState + la condition NotOnOrAfter.
+      // Anti-rejeu fait PAR NOUS, multi-réplica (le cache InResponseTo de
+      // node-saml est en mémoire, donc par réplica) : SsoService exige
+      // `InResponseTo` = ID de l'AuthnRequest liée au RelayState one-shot
+      // (Redis) ET enregistre l'`Assertion/@ID` en usage unique (Redis SET NX).
       validateInResponseTo: 'never',
       // Tolérance d'horloge sur NotBefore / NotOnOrAfter / SessionNotOnOrAfter.
       // Sans ça node-saml applique 0 : une dérive de quelques secondes entre
@@ -73,14 +86,38 @@ export class SamlClientService {
     return saml;
   }
 
-  /** URL d'AuthnRequest (redirect 302 vers l'IdP), `RelayState` = clé d'état. */
+  /**
+   * URL d'AuthnRequest (redirect 302 vers l'IdP), `RelayState` = clé d'état.
+   * Renvoie aussi l'`ID` de l'AuthnRequest (lu dans le `SAMLRequest` généré),
+   * que l'appelant lie à la transaction : la réponse devra porter
+   * `InResponseTo` = cet ID. Fail-closed si l'ID est introuvable.
+   */
   async authorizeUrl(
     provider: IdentityProvider,
     callbackUrl: string,
     relayState: string,
-  ): Promise<string> {
+  ): Promise<{ url: string; requestId: string }> {
     const saml = this.getSaml(provider, callbackUrl);
-    return saml.getAuthorizeUrlAsync(relayState, undefined, {});
+    const url = await saml.getAuthorizeUrlAsync(relayState, undefined, {});
+    const requestId = SamlClientService.authnRequestId(url);
+    if (!requestId) {
+      this.logger.error('SAML AuthnRequest ID could not be extracted from the authorize URL');
+      throw new BadRequestException('Impossible de préparer la requête SAML.');
+    }
+    return { url, requestId };
+  }
+
+  /** Extrait l'attribut `ID` de l'AuthnRequest encodée (HTTP-Redirect : deflate + base64). */
+  static authnRequestId(authorizeUrl: string): string | null {
+    try {
+      const encoded = new URL(authorizeUrl).searchParams.get('SAMLRequest');
+      if (!encoded) return null;
+      const xml = inflateRawSync(Buffer.from(encoded, 'base64')).toString('utf8');
+      const m = xml.match(/<(?:[\w-]+:)?AuthnRequest\b[^>]*\sID="([^"]+)"/);
+      return m ? m[1] : null;
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -91,7 +128,7 @@ export class SamlClientService {
     provider: IdentityProvider,
     callbackUrl: string,
     body: { SAMLResponse?: string; RelayState?: string },
-  ): Promise<NormalizedClaims> {
+  ): Promise<SamlValidated> {
     if (!body.SAMLResponse) {
       throw new BadRequestException('Réponse SAML absente (SAMLResponse manquant).');
     }
@@ -127,7 +164,24 @@ export class SamlClientService {
       throw new BadRequestException("Échec de validation de l'assertion SAML.");
     }
     if (!profile) throw new BadRequestException('Assertion SAML vide.');
-    return this.normalize(provider, profile);
+    const inResponseTo = typeof profile.inResponseTo === 'string' ? profile.inResponseTo : null;
+    const assertionXml =
+      typeof (profile as { getAssertionXml?: () => string }).getAssertionXml === 'function'
+        ? (profile as { getAssertionXml: () => string }).getAssertionXml()
+        : '';
+    const assertionId = assertionXml.match(/<(?:[\w-]+:)?Assertion\b[^>]*\sID="([^"]+)"/)?.[1] ?? null;
+    const notOnOrAfter = assertionXml.match(/\sNotOnOrAfter="([^"]+)"/)?.[1];
+    const expiresAt = notOnOrAfter ? Date.parse(notOnOrAfter) : NaN;
+    return {
+      claims: this.normalize(provider, profile),
+      inResponseTo,
+      assertionId,
+      // Durée pendant laquelle l'assertion reste acceptable (borne du registre
+      // anti-rejeu) : jusqu'à NotOnOrAfter + tolérance d'horloge, 1 h par défaut.
+      replayWindowSec: Number.isFinite(expiresAt)
+        ? Math.max(60, (expiresAt - Date.now() + this.clockSkewMs) / 1000)
+        : 3600,
+    };
   }
 
   /** Métadonnées SP (entityID, ACS URL) à fournir à l'IdP. */

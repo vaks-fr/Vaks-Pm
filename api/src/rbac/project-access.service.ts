@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@db';
 import { PrismaService } from '../prisma/prisma.service';
 import { RbacService } from './rbac.service';
+import type { ProjectAccessSource } from './project-access.decorator';
 
 /**
  * Source unique de vérité de la **visibilité projet** côté membre. Réplique
@@ -168,12 +169,21 @@ export class ProjectAccessService {
 
     // Membre ordinaire : jamais d'édition sur un projet billable.
     if (project.billable) return false;
-    if (pm) return true; // membre direct (déjà chargé ci-dessus)
-    const viaTeam = await this.prisma.projectTeam.findFirst({
+    // SÉCURITÉ — un rôle projet explicite fait foi : arrivé ici, le rôle direct
+    // (s'il existe) ne porte PAS task:update (sinon retour true plus haut) → c'est
+    // un VIEWER/GUEST (ou rôle custom lecture) : pas d'édition, même si le rôle
+    // org (ORG_MEMBER) porte task:update. Avant, `if (pm) return true` laissait
+    // un viewer éditer les tâches de tout projet non facturable.
+    if (pm) return false;
+    const teamLinks = await this.prisma.projectTeam.findMany({
       where: { projectId, team: { members: { some: { userId } } } },
-      select: { projectId: true },
+      select: { roleId: true },
     });
-    if (viaTeam) return true;
+    // Équipe affectée SANS rôle posé sur le lien = appartenance simple → règle du
+    // membre ordinaire (édition sur projet non facturable). Un lien portant un
+    // rôle sans task:update (déjà écarté par `teamWrite`) reste lecture seule.
+    if (teamLinks.some((l) => l.roleId == null)) return true;
+    if (teamLinks.length > 0) return false;
     // Héritage owner→agent : un agent édite les tâches d'un projet non billable
     // agentsEnabled si son owner en est membre — même plancher qu'un membre
     // ordinaire (un projet billable exigerait un rôle projet explicite, que
@@ -358,5 +368,65 @@ export class ProjectAccessService {
       for (const t of p.teams) for (const m of t.team.members) ids.add(m.userId);
     }
     return [...ids];
+  }
+
+  /**
+   * Remonte au `projectId` RÉEL d'une entité d'un projet (dans l'org), selon son
+   * type. `null` = introuvable. Source unique pour {@link ProjectAccessGuard}
+   * (contrôle d'appartenance) et `PermissionsGuard` (rôle projet sur les routes
+   * par id : `/tasks/:taskId`, `/comments/:id`, `/attachments/:id`…).
+   */
+  async resolveProjectId(
+    orgId: string,
+    kind: ProjectAccessSource['kind'],
+    id: string,
+  ): Promise<string | null> {
+    switch (kind) {
+      case 'project':
+        return id;
+      case 'task': {
+        const t = await this.prisma.task.findFirst({
+          where: { id, organizationId: orgId, deletedAt: null },
+          select: { projectId: true },
+        });
+        return t?.projectId ?? null;
+      }
+      case 'comment': {
+        const c = await this.prisma.comment.findFirst({
+          where: { id, organizationId: orgId, deletedAt: null },
+          select: { task: { select: { projectId: true } } },
+        });
+        return c?.task?.projectId ?? null;
+      }
+      case 'dependency': {
+        const d = await this.prisma.taskDependency.findFirst({
+          where: { id, organizationId: orgId },
+          select: { projectId: true },
+        });
+        return d?.projectId ?? null;
+      }
+      case 'attachment': {
+        const a = await this.prisma.attachment.findFirst({
+          where: { id, organizationId: orgId, deletedAt: null },
+          select: { task: { select: { projectId: true } } },
+        });
+        return a?.task?.projectId ?? null;
+      }
+      case 'allocation': {
+        const a = await this.prisma.allocation.findFirst({
+          where: { id, organizationId: orgId },
+          select: { projectId: true },
+        });
+        return a?.projectId ?? null;
+      }
+      case 'timeEntry': {
+        const e = await this.prisma.timeEntry.findFirst({
+          where: { id, organizationId: orgId },
+          select: { task: { select: { projectId: true } } },
+        });
+        return e?.task?.projectId ?? null;
+      }
+    }
+    return null;
   }
 }

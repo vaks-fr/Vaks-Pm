@@ -572,7 +572,7 @@ if (garageMulti) {
   services.push(
     [
       '  garage-reconnect:',
-      '    image: alpine:3.20',
+      '    image: alpine:3.24',
       '    command: sh /garage-reconnect.sh',
       '    configs:\n      - source: garage_reconnect_gen\n        target: /garage-reconnect.sh',
       '    secrets:\n      - source: garage_admin_token\n        target: garage_admin_token\n        mode: 0400',
@@ -638,7 +638,7 @@ if (garageMulti) {
     : ha
       ? ['    deploy:', '      mode: global', '      placement:', `        constraints: [${cpConstraint}]`].join('\n')
       : deployBlock({ replicas: 1, constraint: null, spread: false, startFirst: false });
-  services.push(['  traefik:', '    image: traefik:v3.7.16', cmd, cfgs, ...(tvols ? [tvols] : []), ports, '    networks: [vakspm, mcp-api]', tdeploy].join('\n'));
+  services.push(['  traefik:', '    image: traefik:v3.7.20', cmd, cfgs, ...(tvols ? [tvols] : []), ports, '    networks: [vakspm, mcp-api]', tdeploy].join('\n'));
 }
 // postgres (single uniquement)
 if (!ha) {

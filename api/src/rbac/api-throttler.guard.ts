@@ -62,6 +62,18 @@ export function bearerToken(req: Pick<Request, 'headers'>): BearerToken | null {
 export class ApiThrottlerGuard extends ThrottlerGuard {
   private readonly rlLog = new Logger(ApiThrottlerGuard.name);
 
+  /**
+   * HTTP uniquement. En APP_GUARD, ce garde s'exécute aussi sur les handlers
+   * `@SubscribeMessage` du gateway WS : là, `switchToHttp().getRequest()` renvoie
+   * le Socket (sans `headers`) → `TypeError` dans `extractBearer` et l'event
+   * (`project:join`…) échouait. Le WS a sa propre frontière (JWT vérifié au
+   * handshake, gate RBAC au join) — pas de rate-limit HTTP à y appliquer.
+   */
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    if (context.getType() !== 'http') return true;
+    return super.canActivate(context);
+  }
+
   /** Tracker du throttler `default` : IP cliente (vraie IP derrière Traefik). */
   protected async getTracker(req: Record<string, unknown>): Promise<string> {
     const r = req as unknown as Request;

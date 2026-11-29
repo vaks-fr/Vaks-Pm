@@ -6,7 +6,6 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { PrismaService } from '../prisma/prisma.service';
 import { ProjectAccessService } from './project-access.service';
 import {
   PROJECT_ACCESS_KEY,
@@ -41,7 +40,6 @@ const UUID_RE =
 export class ProjectAccessGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
-    private readonly prisma: PrismaService,
     private readonly access: ProjectAccessService,
   ) {}
 
@@ -71,7 +69,7 @@ export class ProjectAccessGuard implements CanActivate {
       if (raw == null || typeof raw !== 'string' || raw === '') continue;
       if (!UUID_RE.test(raw)) throw new NotFoundException('Ressource introuvable');
 
-      const projectId = await this.resolveProjectId(orgId, s, raw);
+      const projectId = await this.access.resolveProjectId(orgId, s.kind, raw);
       if (!projectId) throw new NotFoundException('Ressource introuvable');
       projectIds.add(projectId);
     }
@@ -112,59 +110,5 @@ export class ProjectAccessGuard implements CanActivate {
       }
     }
     return true;
-  }
-
-  /** Remonte au `projectId` selon le type de la source. `null` = introuvable. */
-  private async resolveProjectId(
-    orgId: string,
-    s: ProjectAccessSource,
-    id: string,
-  ): Promise<string | null> {
-    switch (s.kind) {
-      case 'project':
-        return id;
-      case 'task': {
-        const t = await this.prisma.task.findFirst({
-          where: { id, organizationId: orgId, deletedAt: null },
-          select: { projectId: true },
-        });
-        return t?.projectId ?? null;
-      }
-      case 'comment': {
-        const c = await this.prisma.comment.findFirst({
-          where: { id, organizationId: orgId, deletedAt: null },
-          select: { task: { select: { projectId: true } } },
-        });
-        return c?.task?.projectId ?? null;
-      }
-      case 'dependency': {
-        const d = await this.prisma.taskDependency.findFirst({
-          where: { id, organizationId: orgId },
-          select: { projectId: true },
-        });
-        return d?.projectId ?? null;
-      }
-      case 'attachment': {
-        const a = await this.prisma.attachment.findFirst({
-          where: { id, organizationId: orgId, deletedAt: null },
-          select: { task: { select: { projectId: true } } },
-        });
-        return a?.task?.projectId ?? null;
-      }
-      case 'allocation': {
-        const a = await this.prisma.allocation.findFirst({
-          where: { id, organizationId: orgId },
-          select: { projectId: true },
-        });
-        return a?.projectId ?? null;
-      }
-      case 'timeEntry': {
-        const e = await this.prisma.timeEntry.findFirst({
-          where: { id, organizationId: orgId },
-          select: { task: { select: { projectId: true } } },
-        });
-        return e?.task?.projectId ?? null;
-      }
-    }
   }
 }

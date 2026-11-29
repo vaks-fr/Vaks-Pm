@@ -9,7 +9,15 @@ export default () => ({
   // Une seule image `vaks-pm/api` ; seul ce flag change le comportement.
   serviceRole: process.env.SERVICE_ROLE ?? null,
   port: parseInt(process.env.API_PORT ?? '3000', 10),
-  corsOrigin: process.env.CORS_ORIGIN ?? 'http://localhost:5173',
+  // CORS : le front est servi sur la même origine que l'API → aucun CORS requis
+  // en prod. Sans CORS_ORIGIN, le défaut localhost:5173 (Vite) ne vaut qu'en dev ;
+  // en production il est désactivé (false) au lieu d'autoriser une origine de dev
+  // avec credentials. CORS_ORIGIN accepte une liste séparée par des virgules.
+  corsOrigin: process.env.CORS_ORIGIN
+    ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean)
+    : (process.env.NODE_ENV ?? 'development') === 'production'
+      ? false
+      : 'http://localhost:5173',
   databaseUrl: process.env.DATABASE_URL,
   redisUrl: process.env.REDIS_URL ?? 'redis://redis:6379',
   jwt: {
