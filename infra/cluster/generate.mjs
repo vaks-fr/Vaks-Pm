@@ -553,7 +553,7 @@ if (garageMulti) {
 services.push(
   [
     '  garage:',
-    '    image: dxflrs/garage:v1.0.1',
+    '    image: dxflrs/garage:v1.3.1',
     '    configs:\n      - source: garage_config_gen\n        target: /etc/garage.toml',
     garageSecrets,
     // Bind sur le volume LUKS chiffré (cf. 18-luks-data.sh, monté avant docker).
@@ -638,7 +638,7 @@ if (garageMulti) {
     : ha
       ? ['    deploy:', '      mode: global', '      placement:', `        constraints: [${cpConstraint}]`].join('\n')
       : deployBlock({ replicas: 1, constraint: null, spread: false, startFirst: false });
-  services.push(['  traefik:', '    image: traefik:v3.6.24', cmd, cfgs, ...(tvols ? [tvols] : []), ports, '    networks: [vakspm, mcp-api]', tdeploy].join('\n'));
+  services.push(['  traefik:', '    image: traefik:v3.7.16', cmd, cfgs, ...(tvols ? [tvols] : []), ports, '    networks: [vakspm, mcp-api]', tdeploy].join('\n'));
 }
 // postgres (single uniquement)
 if (!ha) {

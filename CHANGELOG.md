@@ -2,6 +2,50 @@
 
 User-facing changes, most recent first.
 
+## 2026-11-29-1 — 2026-11-29
+
+### Security
+- **Dependency security updates** across the API, web app, worker and MCP
+  server: at release time, `npm audit` reports **no known vulnerabilities**.
+  This closes the open Dependabot advisories on this repository, including:
+  - file-upload denial of service in the HTTP layer (via the NestJS 12 upgrade);
+  - request-routing and validation bypasses in the HTTP library used by the
+    MCP server (`hono` / `@hono/node-server`);
+  - a ReDoS in a database tooling dependency (`effect`);
+  - advisories in `i18next`, `zod`, `undici` and several transitive packages.
+- **Upgrading is recommended for every installation.**
+
+### Platform
+- Backend upgraded to **NestJS 12**, MCP server to **zod 4**, token handling to
+  **jose 6**, web translations to **i18next 26**. No configuration or data
+  change is required, and the API, MCP tools and UI behave as before.
+
+### Fixes
+- If you build the images from source, the NestJS core packages are now pinned
+  to a known-good version: a newer upstream release made the API fail to start.
+  Images built from this release are not affected.
+
+## 2026-10-22-2 — 2026-10-22
+
+### Security
+- **eMudhra / emSign certificate authority incident**: all application images
+  (`api`, `worker`, `mcp`) are now built on **Node.js 22.23.4**,
+  whose bundled trust store drops the affected emSign root certificates.
+  Outbound TLS connections (identity provider, email, webhooks, AI providers)
+  no longer trust them. **Upgrading is recommended for every installation.**
+- **Reverse proxy upgraded to Traefik v3.7.16** (security fixes; the 3.6 line
+  no longer receives patches). No configuration change is required.
+- **Object storage upgraded to Garage v1.3.1**. No data migration is needed.
+- Base images and bundled tooling refreshed: at release time, the published
+  container images show no known medium, high or critical vulnerabilities.
+
+### Upgrade notes
+- On Debian hosts, also update the system CA bundle
+  (`apt-get install --only-upgrade ca-certificates`).
+- Upgrade Garage **one node at a time** and check that the cluster is healthy
+  again (`garage status`) before moving to the next node. Never restart all
+  storage nodes at once.
+
 ## 2026-10-12-2 — 2026-10-12
 
 ### Fixes

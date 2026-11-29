@@ -798,7 +798,7 @@ export function registerTools(
       inputSchema: {
         path: z.string().min(1).describe('Relative path under /api/v1 (without prefix).'),
         query: z
-          .record(z.string())
+          .record(z.string(), z.string())
           .optional()
           .describe('Optional query parameters, e.g. { from: "2026-06-01", to: "2026-06-30" }.'),
       },
@@ -1124,7 +1124,7 @@ export function registerTools(
               'the `status` you declare for `ci_signed` is ignored in favor of the real CI verdict.',
           ),
         structuredOutputs: z
-          .record(z.union([z.string(), z.number(), z.boolean(), z.null()]))
+          .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
           .optional()
           .describe(
             'STRUCTURED outputs of the deliverable: a FLAT dictionary key → scalar value ' +

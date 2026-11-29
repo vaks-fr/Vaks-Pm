@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { IoAdapter } from '@nestjs/platform-socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
-import type { ServerOptions } from 'socket.io';
+import type { Server, ServerOptions } from 'socket.io';
 
 /**
  * IoAdapter qui branche le Redis adapter de socket.io pour permettre la
@@ -30,7 +30,7 @@ export class RedisIoAdapter extends IoAdapter {
     this.redisLogger.log(`Socket.IO Redis adapter connected (${pub.options.host}:${pub.options.port})`);
   }
 
-  createIOServer(port: number, options?: ServerOptions): unknown {
+  createIOServer(port: number, options?: ServerOptions): Server {
     const server = super.createIOServer(port, options);
     if (this.adapterConstructor) server.adapter(this.adapterConstructor);
     return server;

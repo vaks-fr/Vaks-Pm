@@ -28,7 +28,7 @@ FROM node:22-alpine
 # Correctifs OS + npm à jour : le démarrage fait `npx prisma db push`, npm doit
 # rester — mais celui embarqué par l'image Node porte des CVE (tar, pacote…).
 RUN apk upgrade --no-cache && apk add --no-cache openssl \
- && npm install -g npm@12.1.0 && npm cache clean --force \
+ && npm install -g npm@12.2.1 && npm cache clean --force \
  && rm -rf /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
 WORKDIR /app
 ENV NODE_ENV=production

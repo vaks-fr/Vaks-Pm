@@ -105,7 +105,7 @@ configs:
 
 services:
   traefik:
-    image: traefik:v3.6.24
+    image: traefik:v3.7.16
     command:
       - --providers.file.filename=/etc/traefik/dynamic.yml
       - --providers.file.watch=true
@@ -426,7 +426,7 @@ services:
   # `infra/garage.toml`, ajouter 2 réplicas avec affinité par node, refaire
   # `garage layout assign` sur les 3 nœuds.
   garage:
-    image: dxflrs/garage:v1.0.1
+    image: dxflrs/garage:v1.3.1
     configs:
       - source: garage_config_v1
         target: /etc/garage.toml
