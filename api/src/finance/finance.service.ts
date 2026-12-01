@@ -1632,11 +1632,17 @@ export class FinanceService {
   private assertRecurrence(
     recurrence: string | undefined,
     startDate: string | null | undefined,
+    endDate?: string | null,
   ) {
     if (recurrence && recurrence !== 'ONE_OFF' && !startDate) {
       throw new BadRequestException(
         'Un coût récurrent (mensuel / annuel) exige une date de début (startDate).',
       );
+    }
+    // Fin avant début : le total (1 période) et la ventilation mensuelle (0 mois)
+    // divergeraient — on refuse plutôt que de valoriser une plage incohérente.
+    if (startDate && endDate && endDate.slice(0, 10) < startDate.slice(0, 10)) {
+      throw new BadRequestException('La date de fin d’un coût ne peut pas précéder sa date de début.');
     }
   }
 
@@ -1656,7 +1662,7 @@ export class FinanceService {
     dto: CreateExpenseDto,
   ) {
     const project = await this.assertProject(orgId, projectId);
-    this.assertRecurrence(dto.recurrence, dto.startDate);
+    this.assertRecurrence(dto.recurrence, dto.startDate, dto.endDate);
     const row = await this.prisma.projectExpense.create({
       data: {
         organizationId: orgId,
@@ -1696,7 +1702,13 @@ export class FinanceService {
         : existing.startDate
           ? existing.startDate.toISOString().slice(0, 10)
           : undefined;
-    this.assertRecurrence(effRecurrence, effStart);
+    const effEnd =
+      dto.endDate !== undefined
+        ? dto.endDate
+        : existing.endDate
+          ? existing.endDate.toISOString().slice(0, 10)
+          : undefined;
+    this.assertRecurrence(effRecurrence, effStart, effEnd);
 
     const data: Prisma.ProjectExpenseUpdateInput = {};
     if (dto.category !== undefined) data.category = dto.category;

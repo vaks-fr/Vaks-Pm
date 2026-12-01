@@ -40,7 +40,12 @@ async function call<T = Record<string, unknown>>(
     });
     // DELETE renvoie 204 sans corps.
     const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } } & Record<string, unknown>;
-    if (!res.ok) throw new Error(`Google Drive ${method} ${path}: ${json.error?.message ?? `HTTP ${res.status}`}`);
+    // Le statut HTTP figure TOUJOURS dans le message (l'appelant classe les 404
+    // « déjà supprimé » sur `HTTP 404` ; Google renvoie un message « Not found. »).
+    if (!res.ok) {
+      const detail = json.error?.message ? ` ${json.error.message}` : '';
+      throw new Error(`Google Drive ${method} ${path}: HTTP ${res.status}${detail}`);
+    }
     return json as T;
   } finally {
     clearTimeout(timer);

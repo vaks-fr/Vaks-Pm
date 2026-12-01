@@ -2,6 +2,7 @@ import type { Response } from 'express';
 import PDFDocument from 'pdfkit';
 import SVGtoPDF from 'svg-to-pdfkit';
 import { CHART_COLORS } from './charts.svg';
+import { contentDisposition } from './content-disposition.util';
 
 const INK = '#0f172a';
 const MUTED = '#64748b';
@@ -233,7 +234,9 @@ export class PdfReport {
 /** Pose les en-têtes de téléchargement et renvoie le PDF. */
 export function sendPdf(res: Response, filename: string, buf: Buffer): void {
   res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `attachment; filename="${filename.replace(/"/g, '')}"`);
+  // RFC 6266/5987 : un nom non-Latin-1 (€, CJK, emoji…) ferait lever
+  // ERR_INVALID_CHAR à Node (500) avec un en-tête construit à la main.
+  res.setHeader('Content-Disposition', contentDisposition(filename, 'attachment'));
   res.setHeader('Content-Length', String(buf.length));
   res.end(buf);
 }

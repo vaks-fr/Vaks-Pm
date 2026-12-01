@@ -405,7 +405,8 @@ export class SkillsService {
     if (removedTeamIds.length > 0) {
       const pack = (await this.readPacks(orgId)).find((p) => p.id === packId);
       if (pack && pack.skills.length > 0) {
-        const names = pack.skills.map((s) => s.name);
+        // Trim comme applyPack/removePack : le catalogue stocke les noms trimmés.
+        const names = pack.skills.map((s) => (s.name ?? '').trim()).filter(Boolean);
         const packSkills = await this.prisma.skill.findMany({
           where: { organizationId: orgId, name: { in: names } },
           select: { id: true },
@@ -1993,20 +1994,26 @@ export class SkillsService {
           : addDays(start, 14);
     const safeEnd = end.getTime() < start.getTime() ? start : end;
 
-    // Charge déjà allouée sur la fenêtre (toutes tâches).
-    const allocAgg = await this.prisma.allocation.groupBy({
-      by: ['userId'],
+    // Charge déjà allouée sur la fenêtre (toutes tâches), en HEURES : taux
+    // journalier × jours de chevauchement avec la fenêtre. (Sommer les taux
+    // `hoursPerDay` comparait un débit à une capacité totale — une allocation
+    // 8 h/j ne pesait que 8 h quelle que soit la durée de la fenêtre.)
+    const allocs = await this.prisma.allocation.findMany({
       where: {
         userId: { in: ids },
         organizationId: orgId,
         startDate: { lte: safeEnd },
         endDate: { gte: start },
       },
-      _sum: { hoursPerDay: true },
+      select: { userId: true, startDate: true, endDate: true, hoursPerDay: true },
     });
     const allocatedByUser = new Map<string, number>();
-    for (const a of allocAgg) {
-      allocatedByUser.set(a.userId, a._sum.hoursPerDay ?? 0);
+    for (const a of allocs) {
+      const from = Math.max(+toUtcDate(a.startDate), +start);
+      const to = Math.min(+toUtcDate(a.endDate), +safeEnd);
+      const days = to >= from ? Math.round((to - from) / 86_400_000) + 1 : 0;
+      const hours = Number(a.hoursPerDay ?? 0) * days;
+      allocatedByUser.set(a.userId, (allocatedByUser.get(a.userId) ?? 0) + hours);
     }
 
     const hoursPerDay = await this.settings.getHoursPerDay(orgId);

@@ -12,6 +12,35 @@ import {
   ProviderDescriptor,
 } from '../file-source-provider.types';
 
+/** Id d'item Graph (driveItem) : opaque, alphanumérique + `!`, `_`, `-`. */
+const GRAPH_ITEM_ID_RE = /^[A-Za-z0-9!_-]{1,256}$/;
+
+/**
+ * Vrai ssi `raw` est un `@odata.nextLink` Graph pointant sous `/v1.0/drives/<driveId>/`
+ * (hôte exact graph.microsoft.com, https). Les segments `..` sont déjà résolus par
+ * le parseur d'URL, donc le préfixe ne peut pas être contourné.
+ */
+export function isDriveNextLink(raw: string, driveId: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== 'https:' || u.hostname !== 'graph.microsoft.com' || u.username || u.password || u.port) {
+    return false;
+  }
+  let path: string;
+  try {
+    path = decodeURIComponent(u.pathname);
+  } catch {
+    return false;
+  }
+  // Comparaison insensible à la casse : Graph peut renvoyer le driveId avec une
+  // casse ou un encodage différents de celui stocké.
+  return path.toLowerCase().startsWith(`/v1.0/drives/${driveId.toLowerCase()}/`) && !path.includes('/../');
+}
+
 const SELECT_ITEM = 'id,name,size,file,folder,lastModifiedDateTime,webUrl';
 
 /** Résultat d'une (ré)solution de site/grant SharePoint pour un projet. */
@@ -269,6 +298,15 @@ export class SharePointProvider implements FileSourceProvider {
   async list(ctx: FileSourceContext, opts: { folderId?: string; cursor?: string }): Promise<FileListResult> {
     const driveId = ctx.project?.msTeamDriveId;
     if (!driveId) throw new FileSourceError('FS_SOURCE_UNAVAILABLE', 'Drive SharePoint non résolu pour ce projet.');
+    // `cursor` et `folderId` viennent de la requête : le curseur doit être un lien
+    // de pagination Graph DE CE drive (sinon : lecture d'un autre site avec le
+    // jeton applicatif), et l'id d'item un identifiant opaque Graph.
+    if (opts.cursor && !isDriveNextLink(opts.cursor, driveId)) {
+      throw new FileSourceError('FS_SOURCE_UNAVAILABLE', 'Curseur de pagination invalide.');
+    }
+    if (opts.folderId && !GRAPH_ITEM_ID_RE.test(opts.folderId)) {
+      throw new FileSourceError('FS_ITEM_NOT_FOUND', 'Identifiant de dossier invalide.');
+    }
     const token = await this.readToken(ctx.orgId);
     const path = opts.cursor
       ? opts.cursor
@@ -285,6 +323,9 @@ export class SharePointProvider implements FileSourceProvider {
   async fetch(ctx: FileSourceContext, itemId: string): Promise<{ meta: FileEntry; buffer: Buffer }> {
     const driveId = ctx.project?.msTeamDriveId;
     if (!driveId) throw new FileSourceError('FS_SOURCE_UNAVAILABLE', 'Drive SharePoint non résolu pour ce projet.');
+    if (!GRAPH_ITEM_ID_RE.test(itemId)) {
+      throw new FileSourceError('FS_ITEM_NOT_FOUND', 'Identifiant de fichier invalide.');
+    }
     const token = await this.readToken(ctx.orgId);
     const base = `/drives/${encodeURIComponent(driveId)}/items/${encodeURIComponent(itemId)}`;
     const metaRes = await this.graph.request(token, 'GET', `${base}?$select=${SELECT_ITEM}`);

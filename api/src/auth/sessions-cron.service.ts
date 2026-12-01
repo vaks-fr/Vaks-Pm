@@ -24,7 +24,7 @@ export class SessionsCronService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     // Premier tick à 90s pour laisser le boot terminer (Prisma, etc.).
-    setTimeout(() => void this.tick(), 90_000);
+    setTimeout(() => void this.tick(), 90_000).unref();
     this.timer = setInterval(() => void this.tick(), FIFTEEN_MIN_MS);
     this.log.log('Sessions cleanup cron armé (interval 15min).');
   }

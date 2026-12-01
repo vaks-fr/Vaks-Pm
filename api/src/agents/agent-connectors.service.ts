@@ -279,6 +279,7 @@ export class AgentConnectorsService {
         created: res.created,
         updated: res.updated,
         suspended: res.suspended,
+        skipped: res.skipped,
         skippedOverLimit: res.skippedOverLimit,
       };
     } catch (e) {
@@ -287,7 +288,7 @@ export class AgentConnectorsService {
       await this.prisma.agentConnector
         .update({ where: { id }, data: { lastSyncAt: new Date(), lastSyncOk: false, lastSyncError: msg } })
         .catch(() => undefined);
-      return { ok: false, created: 0, updated: 0, suspended: 0, error: msg };
+      return { ok: false, created: 0, updated: 0, suspended: 0, skipped: 0, error: msg };
     }
   }
 }

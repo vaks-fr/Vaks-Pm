@@ -46,7 +46,8 @@ export class PortfolioFinanceController {
     const off = offset != null && offset !== '' ? Number(offset) : undefined;
     return this.finance.getPortfolioFinance(user.orgId, {
       granularity: g,
-      offset: Number.isFinite(off) ? off : undefined,
+      // Borné (±100 périodes) : une valeur extrême produirait une Invalid Date → 500.
+      offset: Number.isFinite(off) ? Math.max(-100, Math.min(100, Math.trunc(off as number))) : undefined,
       clientId: clientId || undefined,
     });
   }

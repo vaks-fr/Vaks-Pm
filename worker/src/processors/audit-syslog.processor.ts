@@ -4,7 +4,7 @@ import * as tls from 'node:tls';
 import * as os from 'node:os';
 import { createHash } from 'node:crypto';
 import { AuditSyslogEntry, AuditSyslogJob } from '../queues';
-import { internalHeaders } from '../internal-headers';
+import { internalHeaders, internalSignal } from '../internal-headers';
 
 /**
  * Worker BullMQ pour la file `audit-syslog` : forward des entrées du journal
@@ -178,6 +178,7 @@ async function reportTestResult(job: AuditSyslogJob, ok: boolean, error?: string
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...internalHeaders(job.tenantSlug) },
       body: JSON.stringify({ organizationId: job.organizationId, ok, error: error ?? null }),
+      signal: internalSignal(),
     });
   } catch {
     /* best-effort : le badge UI restera sur l'état précédent */
@@ -191,6 +192,7 @@ async function reportTerminalFailure(job: AuditSyslogJob, error: string): Promis
   try {
     await fetch(`${base}/api/v1/internal/audit/syslog-failure`, {
       method: 'POST',
+      signal: internalSignal(),
       headers: { 'Content-Type': 'application/json', ...internalHeaders(job.tenantSlug) },
       body: JSON.stringify({
         organizationId: job.organizationId,

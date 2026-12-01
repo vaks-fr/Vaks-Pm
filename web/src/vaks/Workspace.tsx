@@ -1041,14 +1041,24 @@ export default function Workspace() {
 
   const deleteTask = useCallback((taskId: string) => {
     // Optimistic : retire localement, rollback en cas d'erreur API.
-    let snapshot: Task[] = [];
+    // La tâche retirée (et sa place) est capturée DANS l'updater ; le rollback
+    // est lui aussi un updater, donc exécuté après — jamais sur un snapshot vide
+    // (un rejet rapide avant le re-render restaurait `[]` et vidait le board).
+    let removed: { task: Task; index: number } | null = null;
     setTasks((ts) => {
-      snapshot = ts;
+      const index = ts.findIndex((t) => t.id === taskId);
+      if (index >= 0) removed = { task: ts[index], index };
       return ts.filter((t) => t.id !== taskId);
     });
     setOpenId((cur) => (cur === taskId ? null : cur));
     apiDeleteTask(taskId).catch((err) => {
-      setTasks(snapshot);
+      setTasks((ts) => {
+        const r = removed;
+        if (!r || ts.some((t) => t.id === taskId)) return ts;
+        const next = ts.slice();
+        next.splice(Math.min(r.index, next.length), 0, r.task);
+        return next;
+      });
       pushToast({
         actor: { id: '', name: 'System', short: 'Sys', initials: 'S', role: '', hue: 0, online: true },
         text: tr('toast.deleteFailed', { message: (err as Error).message }),
@@ -2061,7 +2071,7 @@ export default function Workspace() {
               }}
             />
           )}
-          {view === 'teamreport' && <TeamReportView />}
+          {view === 'teamreport' && isTeamLead && <TeamReportView />}
           {view === 'portfoliokpi' && canSeeFinance && <PortfolioKpiView />}
           {view !== 'projects' && view !== 'portfolio' && view !== 'finance' && view !== 'portfoliokpi' && view !== 'teamreport' && view !== 'team' && view !== 'admin' && view !== 'timesheet' && view !== 'mytasks' && !hasProject && (
             <div className="placeholder">

@@ -21,9 +21,21 @@ export class BoardsService {
       include: { columns: { orderBy: { order: 'asc' } } },
     });
     if (!board) {
-      board = await this.prisma.board.create({
-        data: { projectId, name: 'Board principal' },
-        include: { columns: { orderBy: { order: 'asc' } } },
+      // Création paresseuse sérialisée par projet (verrou advisory de transaction
+      // + relecture) : deux GET concurrents ne créent pas deux boards principaux.
+      board = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'board:' + projectId}))`;
+        const again = await tx.board.findFirst({
+          where: { projectId },
+          include: { columns: { orderBy: { order: 'asc' } } },
+        });
+        return (
+          again ??
+          tx.board.create({
+            data: { projectId, name: 'Board principal' },
+            include: { columns: { orderBy: { order: 'asc' } } },
+          })
+        );
       });
     }
     return board;

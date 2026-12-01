@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@db';
 import { PrismaService } from '../prisma/prisma.service';
 import { SearchExternalTasksDto, UpsertExternalTaskDto } from './dto/external-task.dto';
@@ -15,6 +15,8 @@ import { SearchExternalTasksDto, UpsertExternalTaskDto } from './dto/external-ta
  */
 @Injectable()
 export class ExternalTasksService {
+  private readonly log = new Logger(ExternalTasksService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   /**
@@ -24,7 +26,7 @@ export class ExternalTasksService {
    */
   async upsert(
     orgId: string,
-    caller: { userId: string },
+    caller: { userId: string; email?: string; mayAssignOthers?: boolean },
     dto: UpsertExternalTaskDto,
   ) {
     const client = dto.clientId
@@ -38,6 +40,16 @@ export class ExternalTasksService {
     // Cible de l'assignation : l'appelant par défaut (cas UI « logger sur un
     // ticket »), ou l'utilisateur désigné par email (cas push machine).
     let assigneeId = caller.userId;
+    if (
+      dto.assigneeEmail &&
+      !caller.mayAssignOthers &&
+      dto.assigneeEmail.toLowerCase() !== caller.email?.toLowerCase()
+    ) {
+      // Assigner un ticket à un tiers est réservé au push machine (clé org) et
+      // aux admins : un membre ne logge que pour lui-même (et ne sonde pas les
+      // emails actifs de l'org via le message d'erreur).
+      throw new ForbiddenException('Seule une intégration (clé organisation) ou un administrateur peut assigner un ticket à un autre utilisateur.');
+    }
     if (dto.assigneeEmail) {
       const target = await this.prisma.user.findFirst({
         where: {
@@ -161,6 +173,7 @@ export class ExternalTasksService {
     const clientKey = client
       ? client.name.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8)
       : '';
+    const name = client ? `${label} — ${client.name}` : `${label} (tickets)`;
     try {
       return await this.prisma.project.create({
         data: {
@@ -169,7 +182,7 @@ export class ExternalTasksService {
           externalSource: source,
           clientId: client?.id ?? null,
           key: clientKey ? `${keyBase}-${clientKey}` : keyBase,
-          name: client ? `${label} — ${client.name}` : `${label} (tickets)`,
+          name,
           status: 'ACTIVE',
           billable: false,
         },
@@ -179,6 +192,21 @@ export class ExternalTasksService {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
         const again = await this.prisma.project.findFirst({ where, select: PROJECT_SELECT });
         if (again) return again;
+        // Le conteneur a été supprimé (soft-delete) mais occupe encore l'unique
+        // (org, client, nom) : on le restaure plutôt que de bloquer toute
+        // nouvelle ingestion de tickets jusqu'à la purge définitive.
+        const deleted = await this.prisma.project.findFirst({
+          where: { ...where, deletedAt: { not: null }, name },
+          select: { id: true },
+        });
+        if (deleted) {
+          this.log.warn(`Restoring soft-deleted external container project=${deleted.id} (org=${orgId}) on ticket ingestion`);
+          return this.prisma.project.update({
+            where: { id: deleted.id },
+            data: { deletedAt: null, status: 'ACTIVE' },
+            select: PROJECT_SELECT,
+          });
+        }
       }
       throw e;
     }

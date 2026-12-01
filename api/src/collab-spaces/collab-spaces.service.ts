@@ -108,12 +108,31 @@ export class CollabSpacesService {
       linkedAt: new Date(),
     };
 
-    const row = existing
-      ? await this.prisma.projectCollabSpace.update({ where: { id: existing.id }, data })
-      : await this.prisma.projectCollabSpace.create({
+    if (existing) {
+      return this.toDto(await this.prisma.projectCollabSpace.update({ where: { id: existing.id }, data }));
+    }
+    try {
+      return this.toDto(
+        await this.prisma.projectCollabSpace.create({
           data: { organizationId: orgId, projectId, provider, ...data },
-        });
-    return this.toDto(row);
+        }),
+      );
+    } catch (e) {
+      // Upsert concurrent : l'autre requête a créé la ligne entre-temps
+      // (unique org×projet×provider) → on la met à jour au lieu d'un 500.
+      if ((e as { code?: string }).code !== 'P2002') throw e;
+      const raced = await this.prisma.projectCollabSpace.findFirst({
+        where: { organizationId: orgId, projectId, provider },
+        select: { id: true, source: true },
+      });
+      if (!raced) throw e;
+      if (raced.source === 'provisioned') {
+        throw new ConflictException(
+          "Cet espace est géré par Vaks (provisioning) — il ne peut pas être remplacé par une déclaration externe.",
+        );
+      }
+      return this.toDto(await this.prisma.projectCollabSpace.update({ where: { id: raced.id }, data }));
+    }
   }
 
   /** Supprime un lien **externe** uniquement (409 sur une ligne `provisioned`). */

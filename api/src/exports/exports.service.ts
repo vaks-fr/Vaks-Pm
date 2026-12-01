@@ -36,11 +36,19 @@ export class ExportsService {
       );
     }
     const rec = await this.store.create({ orgId, userId, kind, params });
-    await getExportQueue().add('export', {
-      jobId: rec.id,
-      organizationId: orgId,
-      tenantSlug: this.tenant.currentSlug() ?? null,
-    });
+    try {
+      await getExportQueue().add('export', {
+        jobId: rec.id,
+        organizationId: orgId,
+        tenantSlug: this.tenant.currentSlug() ?? null,
+      });
+    } catch (e) {
+      // Sans compensation, le job resterait QUEUED à vie (jamais consommé).
+      await this.store
+        .patch(rec.id, { status: 'FAILED', error: 'Enqueue failed' })
+        .catch(() => undefined);
+      throw e;
+    }
     return { jobId: rec.id, status: rec.status };
   }
 

@@ -223,6 +223,17 @@ export class S3Service implements OnModuleInit {
     return Buffer.from(bytes);
   }
 
+  /** Les `maxBytes` premiers octets d'un objet (requête `Range`) : lire un aperçu
+   *  borné sans charger en mémoire un objet de plusieurs dizaines de Mo. */
+  async getObjectPrefix(bucket: string, key: string, maxBytes: number): Promise<Buffer> {
+    const k = await this.readKey(bucket, key);
+    const out = await this.client.send(
+      new GetObjectCommand({ Bucket: bucket, Key: k, Range: `bytes=0-${Math.max(0, maxBytes - 1)}` }),
+    );
+    if (!out.Body) throw new Error(`empty body for ${bucket}/${k}`);
+    return Buffer.from(await out.Body.transformToByteArray());
+  }
+
   async removeObject(bucket: string, key: string): Promise<void> {
     // Supprime la clé préfixée ET la clé legacy (best-effort) pour éviter qu'un
     // objet « supprimé » réapparaisse via le fallback de lecture.

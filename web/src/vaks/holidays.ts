@@ -33,7 +33,11 @@ export function getOrgDefaultCountry(): Promise<string> {
     defaultCountryPromise = api
       .getOrgDefaultHolidayCountry()
       .then((r) => r.country)
-      .catch(() => 'FR');
+      .catch(() => {
+        // Repli pour CET appel, mais pas mis en cache : le prochain réessaie.
+        defaultCountryPromise = null;
+        return 'FR';
+      });
   }
   return defaultCountryPromise;
 }
@@ -52,7 +56,12 @@ export function fetchCountryYear(country: string, year: number): Promise<YearMap
       for (const h of r.holidays) m.set(h.date, h.name);
       return m;
     })
-    .catch(() => new Map() as YearMap);
+    .catch(() => {
+      // Échec (réseau, 5xx) : map vide pour cet appel, clé retirée du cache
+      // pour qu'un prochain rendu retente au lieu d'afficher « aucun férié ».
+      cache.delete(key);
+      return new Map() as YearMap;
+    });
   cache.set(key, p);
   return p;
 }

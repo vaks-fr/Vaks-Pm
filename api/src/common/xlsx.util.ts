@@ -1,6 +1,7 @@
 import type { Response } from 'express';
 import ExcelJS from 'exceljs';
 import { neutralizeFormula } from './csv.util';
+import { contentDisposition } from './content-disposition.util';
 
 /** Une feuille du classeur : en-têtes + lignes (matrice, comme le CSV). */
 export interface XlsxSheet {
@@ -98,7 +99,9 @@ export function sendXlsx(res: Response, filename: string, buf: Buffer): void {
     'Content-Type',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   );
-  res.setHeader('Content-Disposition', `attachment; filename="${filename.replace(/"/g, '')}"`);
+  // RFC 6266/5987 : un nom non-Latin-1 (€, CJK, emoji…) ferait lever
+  // ERR_INVALID_CHAR à Node (500) avec un en-tête construit à la main.
+  res.setHeader('Content-Disposition', contentDisposition(filename, 'attachment'));
   res.setHeader('Content-Length', String(buf.length));
   res.end(buf);
 }

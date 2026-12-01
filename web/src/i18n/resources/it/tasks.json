@@ -83,6 +83,7 @@
     "due": "Scadenza",
     "estimate": "Stima",
     "progress": "Avanzamento",
+    "otherAssignees": "Non assegnate / altre",
     "priorityGroup": "Priorità {{priority}}",
     "prio": {
       "urgent": "Urgente",

@@ -82,6 +82,11 @@ export function ListView({
       g = USERS.map((u) => ({ key: u.id, label: u.name, user: u, items: filtered.filter((t2) => t2.assignees.includes(u.id)) })).filter(
         (grp) => grp.items.length,
       );
+      // Tâches sans assigné, ou dont aucun assigné n'est dans la liste chargée
+      // (agent, compte désactivé…) : regroupées à part au lieu d'être invisibles.
+      const known = new Set(USERS.map((u) => u.id));
+      const orphans = filtered.filter((t2) => !t2.assignees.some((id) => known.has(id)));
+      if (orphans.length) g.push({ key: '__other', label: t('list.otherAssignees'), items: orphans });
     }
     return g.map((grp) => ({ ...grp, items: sortItems(grp.items) }));
   }, [filtered, groupBy, t, sortItems]);

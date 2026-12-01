@@ -83,6 +83,7 @@
     "due": "Échéance",
     "estimate": "Est.",
     "progress": "Progression",
+    "otherAssignees": "Non assignées / autres",
     "priorityGroup": "Priorité {{priority}}",
     "prio": {
       "urgent": "Urgente",

@@ -334,7 +334,10 @@ export class SkillRequestsService {
         organizationId: orgId,
         status: SkillRequestStatus.OPEN,
         createdAt: { lt: threshold },
-        // Anti-doublon : updatedAt > createdAt = au moins une modif (relance déjà passée).
+        // Anti-doublon : la relance « bumpe » updatedAt ; on ne relance donc
+        // qu'une demande sans activité depuis `staleDays` (au plus une relance
+        // par période, au lieu d'une par jour).
+        updatedAt: { lt: threshold },
       },
       orderBy: { createdAt: 'asc' },
       take: 200,

@@ -10,6 +10,8 @@
  * worker pour CE tenant. Suffisant pour du config admin ; aucune perte de
  * mail (les jobs en file sont rejoués si SMTP_HOST a changé entre temps).
  */
+import { internalSignal } from './internal-headers';
+
 export type SmtpEncryption = 'none' | 'starttls' | 'ssl';
 export type SmtpAuthMode = 'anonymous' | 'password';
 
@@ -67,7 +69,7 @@ async function fetchFromApi(tenantSlug?: string | null): Promise<SmtpConfig> {
   // En pooled, sans ce header la conf résout sur l'org de base et fuite vers
   // tous les tenants (From/Reply-To/branding d'une autre org). Cf. reportDelivery.
   if (tenantSlug) headers['X-Tenant-Slug'] = tenantSlug;
-  const res = await fetch(`${base}/api/v1/internal/notifications/smtp`, { headers });
+  const res = await fetch(`${base}/api/v1/internal/notifications/smtp`, { headers, signal: internalSignal() });
   if (!res.ok) throw new Error(`SMTP fetch failed: ${res.status}`);
   const json = (await res.json()) as {
     smtp: {
@@ -116,6 +118,7 @@ export async function reportDelivery(
       method: 'PATCH',
       headers,
       body: JSON.stringify({ status, error: error ?? null }),
+      signal: internalSignal(),
     });
   } catch {
     /* best-effort */

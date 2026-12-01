@@ -91,7 +91,11 @@ export function addWorkdays(start: Date, n: number, calendar?: WorkCalendar): Da
   if (n === 0) return cur;
   const step = n > 0 ? 1 : -1;
   let remaining = Math.abs(n);
+  // Garde-fou : un calendrier qui ne renvoie jamais de jour ouvré (bug de
+  // config, tout férié) bouclerait à l'infini et figerait le process.
+  let guard = remaining * 14 + 3660;
   while (remaining > 0) {
+    if (--guard < 0) throw new Error('addWorkdays: no workday found (calendar has no working days?)');
     cur = addDays(cur, step);
     if (isWorkday(cur)) remaining--;
   }

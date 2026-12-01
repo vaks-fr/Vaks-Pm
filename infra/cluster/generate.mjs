@@ -222,6 +222,12 @@ if (m.mode === 'single') {
   const app = hostsWith('app');
   if (cp.length < 2) err(`mode ha: control plane non-HA — il faut >=2 hosts avec le rôle "cp" (actuel: ${cp.length})`);
   for (const h of cp) if (!role(h, 'manager')) err(`cp host ${h.name} must also be a "manager" (Traefik binds host ports)`);
+  // Le secret `database_url` vise `<1er manager>:5000` (HAProxy) ; or HAProxy
+  // n'est installé que sur les hosts "db" (30-haproxy.sh) → sinon DSN mort.
+  const firstMgr = m.hosts.find((h) => role(h, 'manager'));
+  if (firstMgr && !role(firstMgr, 'db')) {
+    err(`the first "manager" host (${firstMgr.name}) must also have the "db" role: database_url targets its HAProxy (:5000)`);
+  }
   if (etcd.length < 3 || etcd.length % 2 === 0) warn(`etcd: ${etcd.length} membre(s) — recommandé impair >=3 (quorum)`);
   if (!app.length) err('mode ha: aucun host avec le rôle "app" (services data)');
   if (!m.infraPlacement.redis) warn('infraPlacement.redis not set: redis is unconstrained → Swarm reschedules it on a healthy node on crash (empty volume after the move, soft state → OK; queued jobs are lost)');
@@ -236,6 +242,12 @@ if (m.mode === 'single') {
 const slugs = new Set();
 for (const t of m.tenants) {
   if (!/^[a-z0-9-]+$/.test(t.slug || '')) err(`invalid tenant slug: ${t.slug}`);
+  // adminEmail / seed finissent NON quotés dans une commande distante (sudo +
+  // docker exec sh -c '…') du script généré : on n'accepte que des formats sûrs.
+  if (t.adminEmail && !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(t.adminEmail)) {
+    err(`tenant ${t.slug}: invalid adminEmail "${t.adminEmail}"`);
+  }
+  if (t.seed && !/^[a-z0-9-]+$/.test(t.seed)) err(`tenant ${t.slug}: invalid seed "${t.seed}" (expected [a-z0-9-])`);
   if (slugs.has(t.slug)) err(`slug tenant dupliqué: ${t.slug}`);
   slugs.add(t.slug);
   if (!['pooled', 'dedicated'].includes(t.profile || 'pooled')) err(`tenant ${t.slug}: invalid profile (pooled|dedicated)`);
@@ -1129,10 +1141,10 @@ echo "=== 3) Secrets (generated; Postgres + S3 persisted on the control machine)
 mk_secret(){ SUDO "\$NODE_IP" "docker secret inspect \$1 >/dev/null 2>&1 || printf '%s' '\$2' | docker secret create \$1 -"; }
 # Postgres conteneurisé : mot de passe choisi 1× puis persisté (idempotent au re-run ;
 # .pg-creds est gitignoré). La MÊME valeur doit vivre dans postgres_password ET database_url.
-if [ -f "\$ROOT/.pg-creds" ]; then . "\$ROOT/.pg-creds"; else PGPASS="\${POSTGRES_PASSWORD:-\$(openssl rand -hex 24)}"; printf 'PGPASS=%s\\n' "\$PGPASS" > "\$ROOT/.pg-creds"; fi
+if [ -f "\$ROOT/.pg-creds" ]; then . "\$ROOT/.pg-creds"; else PGPASS="\${POSTGRES_PASSWORD:-\$(openssl rand -hex 24)}"; printf 'PGPASS=%s\\n' "\$PGPASS" > "\$ROOT/.pg-creds"; chmod 600 "\$ROOT/.pg-creds"; fi
 # Paire S3 au format Garage (access GK+24hex, secret 64hex), persistée localement
 # (idempotente au re-run ; .s3-creds est gitignoré).
-if [ -f "\$ROOT/.s3-creds" ]; then . "\$ROOT/.s3-creds"; else S3_ACCESS="GK\$(openssl rand -hex 12)"; S3_SECRET="\$(openssl rand -hex 32)"; printf 'S3_ACCESS=%s\\nS3_SECRET=%s\\n' "\$S3_ACCESS" "\$S3_SECRET" > "\$ROOT/.s3-creds"; fi
+if [ -f "\$ROOT/.s3-creds" ]; then . "\$ROOT/.s3-creds"; else S3_ACCESS="GK\$(openssl rand -hex 12)"; S3_SECRET="\$(openssl rand -hex 32)"; printf 'S3_ACCESS=%s\\nS3_SECRET=%s\\n' "\$S3_ACCESS" "\$S3_SECRET" > "\$ROOT/.s3-creds"; chmod 600 "\$ROOT/.s3-creds"; fi
 mk_secret jwt_access_secret "\${JWT_ACCESS_SECRET:-\$(openssl rand -base64 48)}"
 mk_secret jwt_refresh_secret "\${JWT_REFRESH_SECRET:-\$(openssl rand -base64 48)}"
 mk_secret postgres_password "\$PGPASS"
@@ -1149,7 +1161,7 @@ mk_secret syslog_client_key "none"
 mk_secret garage_rpc_secret "\$(openssl rand -hex 32)"
 mk_secret garage_admin_token "\$(openssl rand -hex 32)"
 mk_secret s3_secret_key "\$S3_SECRET"
-echo "  S3 access key (stack + Garage) : \$S3_ACCESS"
+echo "  S3 keys (stack + Garage) → .s3-creds (keep it)"
 echo "  Postgres password → .pg-creds (keep it: psql, backups, restore)"
 
 if ${imageSource === 'build' ? 'true' : 'false'}; then
@@ -1199,14 +1211,12 @@ ${provisionStep}
 ${m.deploymentMode === 'dedicated' && !m.tenants.length ? `echo "  deploymentMode=dedicated with no tenant: bootstrap the first organization via infra/org-bootstrap.json + prisma/bootstrap-org.js (see the deploy-swarm doc, single-host section)."\n` : ''}
 echo ""
 echo "======================================================================"
-echo "  SAVE THESE CREDENTIALS — they are shown only once"
+echo "  SAVE THESE CREDENTIALS"
 echo "======================================================================"
-echo "  PostgreSQL user     : vakspm"
-echo "  PostgreSQL password : \$PGPASS"
-echo "  S3 access key       : \$S3_ACCESS"
-echo "  S3 secret key       : \$S3_SECRET"
+echo "  PostgreSQL user : vakspm"
+echo "  (secret values are NOT printed: this output is also written to the deploy log)"
 echo ""
-echo "  Also persisted (git-ignored) on THIS control machine:"
+echo "  Persisted (git-ignored, mode 600) on THIS control machine:"
 echo "    \$ROOT/.pg-creds   — Postgres password (needed for psql, backups, restore)"
 echo "    \$ROOT/.s3-creds   — S3 keys"
 echo "  -> Back up both files somewhere safe, off this machine."
@@ -1320,7 +1330,7 @@ echo "=== 3) Secrets (all: core from .env.local + generated) ==="
 mk_secret(){ SUDO "\$MANAGER_IP" "docker secret inspect \$1 >/dev/null 2>&1 || printf '%s' '\$2' | docker secret create \$1 -"; }
 # Paire S3 au format Garage (access GK+24hex, secret 64hex), persistée localement
 # (idempotente au re-run ; .s3-creds est gitignoré).
-if [ -f "\$ROOT/.s3-creds" ]; then . "\$ROOT/.s3-creds"; else S3_ACCESS="GK\$(openssl rand -hex 12)"; S3_SECRET="\$(openssl rand -hex 32)"; printf 'S3_ACCESS=%s\\nS3_SECRET=%s\\n' "\$S3_ACCESS" "\$S3_SECRET" > "\$ROOT/.s3-creds"; fi
+if [ -f "\$ROOT/.s3-creds" ]; then . "\$ROOT/.s3-creds"; else S3_ACCESS="GK\$(openssl rand -hex 12)"; S3_SECRET="\$(openssl rand -hex 32)"; printf 'S3_ACCESS=%s\\nS3_SECRET=%s\\n' "\$S3_ACCESS" "\$S3_SECRET" > "\$ROOT/.s3-creds"; chmod 600 "\$ROOT/.s3-creds"; fi
 mk_secret jwt_access_secret "\${JWT_ACCESS_SECRET:?}"
 mk_secret jwt_refresh_secret "\${JWT_REFRESH_SECRET:?}"
 mk_secret database_url "postgresql://\${POSTGRES_USER}:\${POSTGRES_PASSWORD}@\${MANAGER_IP}:5000/\${POSTGRES_DB}?schema=public"
@@ -1336,7 +1346,7 @@ mk_secret syslog_client_key "none"
 mk_secret garage_rpc_secret "\$(openssl rand -hex 32)"
 mk_secret garage_admin_token "\$(openssl rand -hex 32)"
 mk_secret s3_secret_key "\$S3_SECRET"
-echo "  S3 access key (stack + Garage) : \$S3_ACCESS"
+echo "  S3 keys (stack + Garage) → .s3-creds (keep it)"
 
 if ${imageSource === 'build' ? 'true' : 'false'}; then
 echo "=== 4) Images: build on the manager + distribute to the other nodes ==="
@@ -1397,11 +1407,10 @@ ${provisionStep}
 
 echo ""
 echo "======================================================================"
-echo "  SAVE THESE CREDENTIALS — they are shown only once"
+echo "  SAVE THESE CREDENTIALS"
 echo "======================================================================"
-echo "  S3 access key : \$S3_ACCESS"
-echo "  S3 secret key : \$S3_SECRET"
-echo "     (persisted git-ignored in \$ROOT/.s3-creds — back it up off this machine)"
+echo "  S3 keys: persisted git-ignored (mode 600) in \$ROOT/.s3-creds — back it up"
+echo "     off this machine (values not printed: this output is also in the deploy log)."
 echo ""
 echo "  -> The DB / JWT secrets you set in .env.local are the source of truth — keep"
 echo "     .env.local safe (changing them breaks the DB connection or every session)."
@@ -1530,7 +1539,7 @@ MkSecret $NodeIp 'syslog_client_key' 'none'
 MkSecret $NodeIp 'garage_rpc_secret' (RandHex 32)
 MkSecret $NodeIp 'garage_admin_token' (RandHex 32)
 MkSecret $NodeIp 's3_secret_key' $S3SECRET
-Write-Host ('  S3 access key (stack + Garage): ' + $S3ACCESS)
+Write-Host '  S3 keys (stack + Garage) -> .s3-creds (keep it)'
 Write-Host '  Postgres password -> .pg-creds (keep it: psql, backups, restore)'
 
 ${imageSource === 'build' ? `Write-Host '=== 4) Images: build on the node ==='
@@ -1574,13 +1583,12 @@ ${provisionPs('$MgrIp')}
 
 Write-Host ''
 Write-Host '======================================================================'
-Write-Host '  SAVE THESE CREDENTIALS - shown only once'
+Write-Host '  SAVE THESE CREDENTIALS'
 Write-Host '======================================================================'
-Write-Host '  PostgreSQL user     : vakspm'
-Write-Host ('  PostgreSQL password : ' + $PGPASS)
-Write-Host ('  S3 access key       : ' + $S3ACCESS)
-Write-Host ('  S3 secret key       : ' + $S3SECRET)
-Write-Host '  Also persisted (git-ignored): .pg-creds and .s3-creds at the repo root.'
+Write-Host '  PostgreSQL user : vakspm'
+Write-Host '  Secret values are NOT printed (this output is also in the deploy transcript).'
+Write-Host '  They are persisted (git-ignored): .pg-creds and .s3-creds at the repo root -'
+Write-Host '  back both files up off this machine.'
 Write-Host '======================================================================'
 Write-Host '=== Done. Check: docker stack ps vaks-pm (on ${singleHost.name}) ==='
 try { Stop-Transcript | Out-Null } catch {}`;
@@ -1655,7 +1663,7 @@ MkSecret $MgrIp 'syslog_client_key' 'none'
 MkSecret $MgrIp 'garage_rpc_secret' (RandHex 32)
 MkSecret $MgrIp 'garage_admin_token' (RandHex 32)
 MkSecret $MgrIp 's3_secret_key' $S3SECRET
-Write-Host ('  S3 access key (stack + Garage): ' + $S3ACCESS)
+Write-Host '  S3 keys (stack + Garage) -> .s3-creds (keep it)'
 
 ${imageSource === 'build' ? `Write-Host '=== 4) Images: build on the manager + distribute ==='
 Ssh $MgrIp ('mkdir -p ' + $REMOTE + '/src')
@@ -1710,11 +1718,10 @@ ${provisionPs('$MgrIp')}
 
 Write-Host ''
 Write-Host '======================================================================'
-Write-Host '  SAVE THESE CREDENTIALS - shown only once'
+Write-Host '  SAVE THESE CREDENTIALS'
 Write-Host '======================================================================'
-Write-Host ('  S3 access key : ' + $S3ACCESS)
-Write-Host ('  S3 secret key : ' + $S3SECRET)
-Write-Host '     (persisted git-ignored in .s3-creds - back it up off this machine)'
+Write-Host '  S3 keys: persisted git-ignored in .s3-creds - back it up off this machine'
+Write-Host '     (values not printed: this output is also in the deploy transcript).'
 Write-Host '  DB / JWT secrets come from .env.local (source of truth) - keep it safe.'
 Write-Host '======================================================================'
 Write-Host '=== Done. Check: docker stack ps vaks-pm ==='

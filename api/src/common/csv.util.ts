@@ -1,4 +1,5 @@
 import type { Response } from 'express';
+import { contentDisposition } from './content-disposition.util';
 
 /**
  * Neutralise l'injection de formule tableur (CSV/Excel/Sheets) : une cellule
@@ -27,7 +28,9 @@ export function toCsv(headers: string[], rows: unknown[][]): string {
 /** Pose les en-têtes de téléchargement et renvoie le CSV. */
 export function sendCsv(res: Response, filename: string, csv: string): void {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="${filename.replace(/"/g, '')}"`);
+  // RFC 6266/5987 : un nom non-Latin-1 (€, CJK, emoji…) ferait lever
+  // ERR_INVALID_CHAR à Node (500) avec un en-tête construit à la main.
+  res.setHeader('Content-Disposition', contentDisposition(filename, 'attachment'));
   res.send(csv);
 }
 

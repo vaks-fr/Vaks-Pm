@@ -234,7 +234,7 @@ export function DashboardView({ onOpen }: { onOpen: (id: string) => void }) {
                 tone="good"
               />
               <Stat
-                value={data.nextMilestone ? dueInfo(data.nextMilestone.dueDate)!.label : '—'}
+                value={(data.nextMilestone && dueInfo(data.nextMilestone.dueDate)?.label) || '—'}
                 label={
                   data.nextMilestone
                     ? t('dashboard.stat.nextMilestone', { name: data.nextMilestone.title })

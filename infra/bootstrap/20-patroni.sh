@@ -76,13 +76,18 @@ else
   PG_SSL_BLOCK=""
 fi
 
+# Échappe une valeur pour la partie REMPLACEMENT d'un `s|…|…|` sed : `\`, `&`
+# (= « le motif matché ») et le délimiteur `|`. Sans ça, un mot de passe qui
+# en contient produisait un patroni.yml corrompu ou un mot de passe altéré.
+sed_repl() { printf '%s' "$1" | sed -e 's/[\&|]/\\&/g'; }
+
 # Rendu du template patroni.yml -> /etc/patroni.yml
 # 1) scalaires via sed ; 2) blocs multi-ligne (etcd3.hosts, standby, TLS etcd, PG ssl) via awk.
-sed -e "s|__NODE_NAME__|${NODE_NAME}|g" \
-    -e "s|__NODE_IP__|${NODE_IP}|g" \
-    -e "s|__REPL_USER__|${REPL_USER}|g" \
-    -e "s|__REPL_PASSWORD__|${REPL_PASSWORD}|g" \
-    -e "s|__SUPERUSER_PASSWORD__|${SUPERUSER_PASSWORD}|g" \
+sed -e "s|__NODE_NAME__|$(sed_repl "$NODE_NAME")|g" \
+    -e "s|__NODE_IP__|$(sed_repl "$NODE_IP")|g" \
+    -e "s|__REPL_USER__|$(sed_repl "$REPL_USER")|g" \
+    -e "s|__REPL_PASSWORD__|$(sed_repl "$REPL_PASSWORD")|g" \
+    -e "s|__SUPERUSER_PASSWORD__|$(sed_repl "$SUPERUSER_PASSWORD")|g" \
     "$(dirname "$0")/patroni.yml" \
   | awk -v b="$ETCD_TLS_BLOCK"   '/__ETCD_TLS__/{if(length(b))printf "%s\n", b; next} {print}' \
   | awk -v b="$ETCD_HOSTS_BLOCK" '/__ETCD_HOSTS__/{printf "%s\n", b; next} {print}' \
@@ -90,6 +95,7 @@ sed -e "s|__NODE_NAME__|${NODE_NAME}|g" \
   | awk -v b="$PG_SSL_BLOCK"     '/__PG_SSL__/{if(length(b))printf "%s\n", b; next} {print}' \
   > /etc/patroni.yml
 chown postgres:postgres /etc/patroni.yml
+chmod 600 /etc/patroni.yml   # contient les mots de passe superuser/réplication
 
 cat > /etc/systemd/system/patroni.service <<UNIT
 [Unit]

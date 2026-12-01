@@ -468,11 +468,14 @@ export class AuthService {
         throw new UnauthorizedException('Session expirée (inactivité)');
       }
     }
-    // OK : rotation classique du refresh token.
-    await this.prisma.refreshToken.update({
-      where: { id: stored.id },
+    // OK : rotation classique du refresh token. Révocation CONDITIONNELLE
+    // (`revokedAt: null`) : de deux refresh concurrents sur le même jeton, un
+    // seul gagne — l'autre n'émet pas une seconde session valide.
+    const rotated = await this.prisma.refreshToken.updateMany({
+      where: { id: stored.id, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    if (rotated.count !== 1) throw new UnauthorizedException('Refresh token invalide');
     return this.issueTokens({
       sub: user.id,
       orgId: user.organizationId,

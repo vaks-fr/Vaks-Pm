@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -33,6 +34,16 @@ import {
  *  - Gestion des membres : `member:manage` (ORG_ADMIN) OU lead de l'équipe
  *    (vérifié dans TeamsService.assertCanManageMembers).
  */
+/** `from`/`to` obligatoires au format YYYY-MM-DD : le service y accole lui-même
+ *  `T00:00:00.000Z` (un horodatage complet donnait Invalid Date → 500 Prisma). */
+function assertIsoRange(from: string | undefined, to: string | undefined): void {
+  const iso = /^\d{4}-\d{2}-\d{2}$/;
+  const ok = (v: string | undefined) => !!v && iso.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`));
+  if (!ok(from) || !ok(to)) {
+    throw new BadRequestException('from/to must be ISO YYYY-MM-DD');
+  }
+}
+
 @ApiTags('teams')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -74,6 +85,7 @@ export class TeamsController {
     @Query('from') from: string,
     @Query('to') to: string,
   ) {
+    assertIsoRange(from, to);
     return this.teams.getTeamReport(
       user.orgId,
       teamId,
@@ -93,6 +105,7 @@ export class TeamsController {
     @Query('from') from: string,
     @Query('to') to: string,
   ) {
+    assertIsoRange(from, to);
     return this.teams.getTeamKpi(
       user.orgId,
       teamId,

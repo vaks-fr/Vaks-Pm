@@ -8,6 +8,16 @@ import {
 /** Base de l'API Microsoft Graph (v1.0). */
 const GRAPH_BASE = 'https://graph.microsoft.com/v1.0';
 
+/** Vrai ssi `raw` est une URL https de l'API Microsoft Graph (hôte exact). */
+export function isGraphUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw);
+    return u.protocol === 'https:' && u.hostname === 'graph.microsoft.com' && !u.username && !u.password && !u.port;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Acquisition du **token applicatif** Microsoft Graph (OAuth2 client-credentials).
  * C'est l'API — et non le worker — qui mint le token, car seul l'API peut
@@ -132,6 +142,9 @@ export class GraphService {
     opts: { body?: unknown; binary?: boolean } = {},
   ): Promise<{ status: number; headers: Headers; json?: any; buffer?: Buffer }> {
     const url = path.startsWith('http') ? path : `${GRAPH_BASE}${path}`;
+    // Le jeton applicatif ne part JAMAIS vers un autre hôte que Graph : une URL
+    // absolue (lien de pagination…) d'origine externe exfiltrerait le Bearer.
+    if (!isGraphUrl(url)) throw new Error('Refusing non-Graph URL for an authenticated Graph call.');
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 20_000);
     try {

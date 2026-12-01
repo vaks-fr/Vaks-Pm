@@ -310,6 +310,18 @@ export class AgentRunsService {
   private memberCache = new Map<string, { exp: number; ok: boolean }>();
   private taskProjCache = new Map<string, { exp: number; projectId: string | null }>();
 
+  /** Écrit dans un cache TTL en le bornant : au-delà de CACHE_MAX entrées, purge
+   *  des expirées, puis vidage complet si ça ne suffit pas (pas de fuite lente). */
+  private static readonly CACHE_MAX = 5000;
+  private cacheSet<V extends { exp: number }>(map: Map<string, V>, key: string, val: V): void {
+    if (map.size >= AgentRunsService.CACHE_MAX && !map.has(key)) {
+      const now = Date.now();
+      for (const [k, v] of map) if (v.exp <= now) map.delete(k);
+      if (map.size >= AgentRunsService.CACHE_MAX) map.clear();
+    }
+    map.set(key, val);
+  }
+
   /** Config de meter d'un agent (null = pas concerné : non-crédits ou toggle off). */
   private async meterCfg(orgId: string, agentId: string): Promise<MeterCfg | null> {
     const key = `${orgId}:${agentId}`;
@@ -338,7 +350,7 @@ export class AgentRunsService {
         };
       }
     }
-    this.meterCfgCache.set(key, { exp: Date.now() + 30_000, cfg });
+    this.cacheSet(this.meterCfgCache, key, { exp: Date.now() + 30_000, cfg });
     return cfg;
   }
 
@@ -347,7 +359,7 @@ export class AgentRunsService {
     const hit = this.memberCache.get(key);
     if (hit && hit.exp > Date.now()) return hit.ok;
     const ok = await this.isProjectMember(orgId, agentId, projectId);
-    this.memberCache.set(key, { exp: Date.now() + 60_000, ok });
+    this.cacheSet(this.memberCache, key, { exp: Date.now() + 60_000, ok });
     return ok;
   }
 
@@ -359,7 +371,7 @@ export class AgentRunsService {
       select: { projectId: true },
     });
     const projectId = task?.projectId ?? null;
-    this.taskProjCache.set(taskId, { exp: Date.now() + 60_000, projectId });
+    this.cacheSet(this.taskProjCache, taskId, { exp: Date.now() + 60_000, projectId });
     return projectId;
   }
 
@@ -619,9 +631,11 @@ export class AgentRunsService {
       page?: number;
       pageSize?: number;
     },
+    /** Plafond de `pageSize` : 200 pour la vue, relevé par l'export CSV (5000). */
+    maxPageSize = 200,
   ) {
     const page = Math.max(1, Math.floor(Number(q.page) || 1));
-    const pageSize = Math.min(200, Math.max(1, Math.floor(Number(q.pageSize) || 50)));
+    const pageSize = Math.min(maxPageSize, Math.max(1, Math.floor(Number(q.pageSize) || 50)));
     const where: Prisma.AgentRunWhereInput = { organizationId: orgId };
     if (q.agentId) where.agentId = q.agentId;
     if (q.projectId) where.projectId = q.projectId;

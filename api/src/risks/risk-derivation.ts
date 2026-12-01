@@ -56,7 +56,7 @@ function severityFor(kind: RiskSourceKind, alert: AutomationAlert): { probabilit
       // probabilité et impact élevés par construction de la règle elle-même.
       return { probability: 4, impact: 4 };
     case 'budget_threshold': {
-      const tier = alert.params.tier ?? 0;
+      const tier = Number(alert.params?.tier ?? 0);
       const probability = tier >= 100 ? 5 : tier >= 90 ? 4 : 3;
       return { probability, impact: 4 };
     }

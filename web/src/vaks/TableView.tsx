@@ -307,6 +307,14 @@ export function TableView({
   const [customValues, setCustomValues] = useState<Record<string, CustomFieldValueDto[]>>({});
   const customCacheRef = useRef<Set<string>>(new Set());
 
+  // Changement de projet : les définitions (filtrées par projet) et les valeurs
+  // en cache appartiennent à l'ancien projet — on repart de zéro.
+  useEffect(() => {
+    setCustomDefs(null);
+    setCustomValues({});
+    customCacheRef.current = new Set();
+  }, [projectId]);
+
   useEffect(() => {
     if (!showCustom || customDefs !== null) return;
     let alive = true;
@@ -336,7 +344,9 @@ export function TableView({
         const rows = await apiGetTaskCustomFields(id);
         setCustomValues((cv) => ({ ...cv, [id]: rows }));
       } catch {
-        // Best-effort : la cellule reste vide plutôt que de casser la table.
+        // Best-effort : la cellule reste vide plutôt que de casser la table, et
+        // l'id sort du cache pour être retenté au prochain passage de l'effet.
+        customCacheRef.current.delete(id);
       }
     });
   }, [showCustom, customDefs, sorted]);
@@ -360,6 +370,7 @@ export function TableView({
         if (patch.col !== undefined) onMoveColumn(id, patch.col);
       }
       // Champs personnalisés : un appel batché par tâche.
+      const failed = new Set<string>();
       await Promise.all(
         Object.entries(customDraft).map(async ([id, fields]) => {
           const payload = Object.entries(fields).map(([fieldId, value]) => ({ fieldId, value }));
@@ -367,13 +378,16 @@ export function TableView({
           try {
             const rows = await apiSetTaskCustomFields(id, payload);
             setCustomValues((cv) => ({ ...cv, [id]: rows }));
-          } catch {
-            /* best-effort : la cellule retombe sur la valeur connue */
+          } catch (e) {
+            // Le brouillon de cette tâche est CONSERVÉ (reste « à enregistrer »)
+            // au lieu d'être perdu silencieusement.
+            failed.add(id);
+            console.warn(`custom fields save failed for task ${id}:`, e);
           }
         }),
       );
       setDraft({});
-      setCustomDraft({});
+      setCustomDraft((cd) => Object.fromEntries(Object.entries(cd).filter(([id]) => failed.has(id))));
     } finally {
       setSaving(false);
     }

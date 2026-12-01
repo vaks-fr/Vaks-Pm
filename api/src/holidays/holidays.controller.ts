@@ -95,10 +95,18 @@ export class HolidaysController {
     @Query('from') from?: string,
     @Query('to') to?: string,
   ) {
-    const cc = (country || (await this.svc.getDefaultCountry(user.orgId))).toUpperCase();
+    const cc = (country?.trim() || (await this.svc.getDefaultCountry(user.orgId))).toUpperCase();
     const now = new Date();
     const fromIso = from || `${now.getUTCFullYear()}-01-01`;
     const toIso = to || `${now.getUTCFullYear()}-12-31`;
+    // Même validation que `lookup` : un code pays inconnu ferait lever la lib
+    // (500) et une date non ISO renverrait silencieusement une liste vide.
+    if (!ISO_DATE_RE.test(fromIso) || !ISO_DATE_RE.test(toIso)) {
+      throw new BadRequestException('from/to must be ISO YYYY-MM-DD');
+    }
+    if (!/^[A-Z]{2}$/.test(cc)) {
+      throw new BadRequestException('Invalid country code');
+    }
     const holidays = this.svc.forCountryRange(cc, fromIso, toIso);
     return { country: cc, from: fromIso, to: toIso, holidays };
   }

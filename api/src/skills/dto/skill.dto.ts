@@ -84,6 +84,27 @@ export class SetProjectSkillsDto {
   skillIds!: string[];
 }
 
+/** Une compétence requise d'une tâche (niveau borné ensuite par le max org). */
+export class TaskRequiredSkillItemDto {
+  @IsUUID('all')
+  skillId!: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  level?: number;
+}
+
+/** PUT /tasks/:taskId/required-skills body — remplace l'ensemble. */
+export class SetTaskSkillsDto {
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => TaskRequiredSkillItemDto)
+  items!: TaskRequiredSkillItemDto[];
+}
+
 /** PUT /teams/:teamId/skills body — replace the full competency set */
 export class SetTeamSkillsDto {
   @IsArray()

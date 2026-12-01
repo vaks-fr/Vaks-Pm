@@ -65,7 +65,10 @@ if [[ "$ENCRYPT" == 1 ]]; then
   else
     OLDIFS="$IFS"; IFS=','
     for r in $BACKUP_AGE_RECIPIENT; do
-      r="$(echo "$r" | tr -d '[:space:]')"; [[ -n "$r" ]] && RARGS+=(-r "$r")
+      # Trim des bords UNIQUEMENT (comme _common.sh) : un recipient
+      # `ssh-ed25519 AAAA…` porte un espace interne qu'il faut garder.
+      r="${r#"${r%%[![:space:]]*}"}"; r="${r%"${r##*[![:space:]]}"}"
+      [[ -n "$r" ]] && RARGS+=(-r "$r")
     done
     IFS="$OLDIFS"
   fi

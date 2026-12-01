@@ -50,6 +50,8 @@ export class Pkcs11KeyProvider implements KeyProvider, OnModuleInit {
         ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
       },
       body: JSON.stringify(body),
+      // Broker sur l'overlay : une réponse en 10 s ou une erreur franche, pas un blocage.
+      signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) throw new Error(`HSM broker ${path} → HTTP ${res.status}`);
     return (await res.json()) as Record<string, unknown>;

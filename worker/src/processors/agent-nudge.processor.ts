@@ -1,7 +1,7 @@
 import { createHmac } from 'crypto';
 import { AgentNudgeJob } from '../queues';
 import { safeFetch } from '../safe-fetch';
-import { internalHeaders } from '../internal-headers';
+import { internalHeaders, internalSignal } from '../internal-headers';
 
 /**
  * Worker BullMQ pour la file `agent-nudge`. POST un **nudge** (signal léger sans
@@ -37,12 +37,17 @@ async function fetchConfig(
   const base = process.env.INTERNAL_API_URL ?? 'http://api:3000';
   const res = await fetch(`${base}/api/v1/internal/agent-nudges/${id}`, {
     headers: internalHeaders(tenantSlug),
+    signal: internalSignal(),
   });
   if (!res.ok) return null;
   // L'endpoint renvoie `null` (corps vide, HTTP 200) si introuvable.
   const txt = await res.text();
   if (!txt) return null;
-  return JSON.parse(txt) as NudgeConfig;
+  try {
+    return JSON.parse(txt) as NudgeConfig;
+  } catch {
+    throw new Error('internal API returned a non-JSON nudge config');
+  }
 }
 
 async function reportDelivery(
@@ -66,6 +71,7 @@ async function reportDelivery(
       method: 'PATCH',
       headers,
       body: JSON.stringify(body),
+      signal: internalSignal(),
     });
   } catch {
     /* best-effort observability */

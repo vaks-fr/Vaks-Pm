@@ -6,6 +6,7 @@ import { TenancyService } from '../tenancy/tenancy.service';
 import { TenantConnectionService } from '../tenancy/tenant-connection.service';
 import { TenantContext } from '../tenancy/tenant-context.service';
 import { getEmailQueue } from '../notifications/email-queue';
+import { tenantDbLikePattern } from '../tenancy/tenant-db-name';
 
 const TICK_MS = 6 * 60 * 60 * 1000; // 6 h
 
@@ -101,7 +102,8 @@ export class DataPurgeCronService implements OnModuleInit, OnModuleDestroy {
       return [];
     }
     const rows = await this.prisma.$queryRawUnsafe<{ datname: string }[]>(
-      `SELECT datname FROM pg_database WHERE datname LIKE '${dbName}\\_%'`,
+      `SELECT datname FROM pg_database WHERE datname LIKE $1`,
+      tenantDbLikePattern(dbName),
     );
     return rows.map((r) => r.datname.slice(dbName.length + 1)).filter(Boolean);
   }

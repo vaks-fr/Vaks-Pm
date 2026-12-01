@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { LicenseService } from '../licensing/license.service';
+import { TenantContext } from '../tenancy/tenant-context.service';
 import { OpenMetricsBuilder } from './prometheus-format';
 
 interface CacheEntry {
@@ -33,11 +34,16 @@ export class MetricsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly licenses: LicenseService,
+    private readonly tenantCtx: TenantContext,
   ) {}
 
   /** Rend le corps OpenMetrics pour l'org, depuis le cache si frais. */
   async render(orgId: string): Promise<string> {
-    const cached = this.cache.get(orgId);
+    // Clé = tenant + org : en pooled, des tenants seedés depuis le même jeu
+    // réutilisent le même id d'org dans leur base — l'org seule mélangerait
+    // les métriques de deux clients.
+    const key = `${this.tenantCtx.currentSlug() ?? '_'}:${orgId}`;
+    const cached = this.cache.get(key);
     const now = Date.now();
     if (cached && cached.expiresAt > now) return cached.body;
 
@@ -50,7 +56,9 @@ export class MetricsService {
         .toString();
     });
 
-    this.cache.set(orgId, { expiresAt: now + this.ttlMs, body });
+    // Éviction des entrées expirées (sinon une entrée par org×tenant à vie).
+    for (const [k, v] of this.cache) if (v.expiresAt <= now) this.cache.delete(k);
+    this.cache.set(key, { expiresAt: now + this.ttlMs, body });
     return body;
   }
 

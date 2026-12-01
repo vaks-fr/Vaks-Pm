@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../api/client';
 import { ProviderTile } from '../connectors/ProviderTile';
 import { useConfirm } from '../confirm';
+import { safeUrl } from '../../lib/url';
 
 type Provision = Awaited<ReturnType<typeof api.getProjectCollabProvision>>[number];
 type TeamsStatus = Awaited<ReturnType<typeof api.getMsTeamStatus>>;
@@ -251,7 +252,7 @@ export function CollabProvisionTiles({
                 </span>
                 {p.url && (
                   <a
-                    href={p.url}
+                    href={safeUrl(p.url)}
                     target="_blank"
                     rel="noopener noreferrer"
                     style={{ fontSize: 11.5, color: 'var(--accent)' }}

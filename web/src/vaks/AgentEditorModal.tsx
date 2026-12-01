@@ -417,6 +417,24 @@ export function AgentEditorModal({
   const identityFrag = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {field(t('agents.nameField'), <input className="td-in" value={name} onChange={(e) => setName(e.target.value)} style={{ width: '100%' }} />)}
+      {/* Email synthétique de l'agent (agent-<slug>@agents.invalid) — lecture
+          seule, copiable : sert à identifier l'agent lors d'une affectation. */}
+      {agent?.email &&
+        field(
+          t('agents.emailField'),
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input className="td-in" value={agent.email} readOnly style={{ width: '100%', fontFamily: 'var(--mono, monospace)', color: 'var(--text-2)' }} onFocus={(e) => e.target.select()} />
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ whiteSpace: 'nowrap' }}
+              onClick={() => { void navigator.clipboard?.writeText(agent.email); flash(t('agents.copied')); }}
+            >
+              <Icon name="copy" size={13} /> {t('agents.copy')}
+            </button>
+          </div>,
+          t('agents.emailHint'),
+        )}
       {ownerPicker}
       {field(
         t('agents.trustField'),

@@ -106,7 +106,7 @@ export function ipv4Mapped(ip6: string): string | null {
 function isPrivateV6(ip: string): boolean {
   const x = stripBrackets(ip.toLowerCase());
   if (x === '::1' || x === '::') return true;
-  if (x.startsWith('fe80')) return true;
+  if (/^fe[89ab][0-9a-f]:/.test(x)) return true; // link-local fe80::/10 (fe80–febf)
   if (x.startsWith('fc') || x.startsWith('fd')) return true;
   const mapped = ipv4Mapped(x);
   if (mapped !== null) return isPrivateV4(mapped);
@@ -247,6 +247,8 @@ export async function safeFetch(
   allowCidrs?: string[] | null,
 ): Promise<Response> {
   const { maxRedirects = 3, ...rest } = init;
+  // Timeout par défaut sur toute la chaîne de redirects ; un `signal` fourni prime.
+  const signal = rest.signal ?? AbortSignal.timeout(30_000);
   const allow = buildAllowList(allowCidrs);
   const dispatcher = getDispatcher(allow, (allowCidrs ?? []).slice().sort().join(','));
   let url = raw;
@@ -254,6 +256,7 @@ export async function safeFetch(
     await assertSafe(url, allow);
     const res = await fetch(url, {
       ...rest,
+      signal,
       redirect: 'manual',
       dispatcher,
     } as unknown as RequestInit);

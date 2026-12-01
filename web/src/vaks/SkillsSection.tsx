@@ -1083,19 +1083,23 @@ function PackScopeDialog({
   const [selected, setSelected] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // Scope non chargé (erreur) : Enregistrer est bloqué — sinon une sélection vide
+  // « par défaut » lèverait toutes les restrictions d'équipe du pack.
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      api.listTeams(),
-      api.getSkillPackScope(pack.id).catch(() => [] as PackScopeTeamDto[]),
-    ])
+    Promise.all([api.listTeams(), api.getSkillPackScope(pack.id)])
       .then(([allTeams, scope]) => {
         if (cancelled) return;
         setTeams(allTeams);
-        setSelected(scope.map((tm) => tm.id));
+        setSelected(scope.map((tm: PackScopeTeamDto) => tm.id));
+        setLoadFailed(false);
       })
-      .catch((e) => flash((e as Error).message, 'err'))
+      .catch((e) => {
+        if (!cancelled) setLoadFailed(true);
+        flash((e as Error).message, 'err');
+      })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
@@ -1234,7 +1238,7 @@ function PackScopeDialog({
             <button className="btn" onClick={onClose} disabled={saving}>
               {t('common:cancel')}
             </button>
-            <button className="btn primary" onClick={save} disabled={saving}>
+            <button className="btn primary" onClick={save} disabled={saving || loading || loadFailed}>
               {saving ? t('common:saving') : t('common:save')}
             </button>
           </div>

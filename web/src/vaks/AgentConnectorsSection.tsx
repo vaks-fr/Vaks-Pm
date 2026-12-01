@@ -161,7 +161,23 @@ export default function AgentConnectorsSection({ flash }: { flash: Flash }) {
     try {
       const r = await api.syncAgentConnector(c.id);
       if (r.ok) {
-        flash(t('agents.syncDone', { created: r.created, updated: r.updated, suspended: r.suspended }));
+        const skipped = r.skipped ?? 0;
+        // Rien d'importé + des agents ignorés = quasi toujours un defaultOwnerId manquant
+        // (Entra ne fournit jamais de propriétaire). Ne pas l'annoncer comme un succès.
+        if (skipped > 0 && r.created + r.updated === 0) {
+          flash(t('agents.syncNoOwner', { skipped }));
+        } else if (skipped > 0) {
+          flash(
+            t('agents.syncDoneSkipped', {
+              created: r.created,
+              updated: r.updated,
+              suspended: r.suspended,
+              skipped,
+            }),
+          );
+        } else {
+          flash(t('agents.syncDone', { created: r.created, updated: r.updated, suspended: r.suspended }));
+        }
         // Débordement du plafond d'agents : le sync n'échoue pas, il rapporte les
         // identités non créées faute de place (freemium).
         if (r.skippedOverLimit && r.skippedOverLimit > 0) {

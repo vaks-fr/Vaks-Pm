@@ -65,9 +65,19 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     // refuse un token dont le claim `tenant` ne matche pas le Host résolu.
     // Tolérance : claim absent (mode dedicated / token legacy) → on laisse
     // passer ; seul un claim PRÉSENT et incohérent est rejeté.
+    // Un Host non résolu (IP nue, Host inconnu) avec un claim `tenant` présent est
+    // aussi rejeté (fail-closed) : la requête partirait sur la base par défaut.
     if (this.config.get('serviceRole') === 'data-plane') {
       const hostSlug = this.tenantCtx.currentSlug();
-      if (hostSlug && payload.tenant && payload.tenant !== hostSlug) {
+      if (payload.tenant && payload.tenant !== hostSlug) {
+        throw new UnauthorizedException('Token émis pour un autre tenant');
+      }
+    } else if (payload.tenant) {
+      // Control-plane (routes /auth/*) : même frontière dès que le Host résout un
+      // tenant. Host non résolu (apex, IP) : toléré, le control-plane y sert des
+      // flux transverses.
+      const hostSlug = this.tenantCtx.currentSlug();
+      if (hostSlug && payload.tenant !== hostSlug) {
         throw new UnauthorizedException('Token émis pour un autre tenant');
       }
     }

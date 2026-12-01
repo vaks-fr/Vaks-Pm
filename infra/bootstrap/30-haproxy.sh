@@ -27,4 +27,4 @@ awk -v b="$BLOCK" '/__PG_SERVERS__/{printf "%s\n", b; next} {print}' \
 
 systemctl enable --now haproxy
 systemctl reload haproxy
-echo "[30] HAProxy actif (write :5000, read :5001, stats :7000)"
+echo "[30] HAProxy actif (write :5000, read :5001, stats 127.0.0.1:7000)"

@@ -74,11 +74,17 @@ export class McpToolUsageService implements OnModuleDestroy {
   async hit(tokenHash: string, tool: string): Promise<number> {
     const k = `${McpToolUsageService.PREFIX}:${this.slug()}:${tokenHash}:${tool}:${this.windowEpoch()}`;
     try {
-      const n = await this.redis.incr(k);
-      // EXPIRE seulement au premier incrément : inutile de le repousser ensuite,
-      // la fenêtre est fixe et la clé doit mourir avec elle.
-      if (n === 1) await this.redis.expire(k, MCP_USAGE_WINDOW_SEC * 2);
-      return n;
+      // INCR + EXPIRE NX dans une même transaction : la clé a toujours un TTL,
+      // même si le process meurt juste après l'incrément (NX = posé une seule
+      // fois, la fenêtre est fixe et la clé doit mourir avec elle).
+      const res = await this.redis
+        .multi()
+        .incr(k)
+        .expire(k, MCP_USAGE_WINDOW_SEC * 2, 'NX')
+        .exec();
+      const [err, n] = res?.[0] ?? [new Error('empty MULTI result'), null];
+      if (err) throw err;
+      return Number(n);
     } catch {
       return -1;
     }

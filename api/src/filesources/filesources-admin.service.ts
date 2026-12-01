@@ -330,6 +330,11 @@ export class ConnectorsFileSourceAdminService {
       where: { id, organizationId: orgId },
     })) as Row | null;
     if (!row) throw new NotFoundException('Connecteur introuvable.');
+    // WIF (fédération de charge de travail) n'existe que pour Google Drive :
+    // ailleurs, la clé serait inutile et polluerait la config/les secrets.
+    if (row.source !== 'google-drive') {
+      throw new BadRequestException('La clé WIF ne concerne que les connecteurs Google Drive.');
+    }
 
     const { privateKeyPem, keyId, jwks } = await generateWifKeypair();
     // Issuer = origine réelle du tenant (host unique, résolvable), auto-documenté

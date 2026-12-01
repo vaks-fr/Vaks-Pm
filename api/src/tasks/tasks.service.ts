@@ -1301,25 +1301,11 @@ export class TasksService {
       });
     }
 
-    // Limite WIP : refuser l'entrée dans une colonne déjà pleine. Le simple
-    // réordonnancement à l'intérieur de la même colonne n'est jamais bloqué.
-    if (column.wipLimit != null && task.boardColumnId !== dto.boardColumnId) {
-      const inColumn = await this.prisma.task.count({
-        where: { boardColumnId: dto.boardColumnId, deletedAt: null },
-      });
-      if (inColumn >= column.wipLimit) {
-        throw new ConflictException({
-          code: 'WIP_LIMIT_REACHED',
-          message: `La colonne « ${column.name} » a atteint sa limite WIP (${column.wipLimit}).`,
-          wipLimit: column.wipLimit,
-          columnId: column.id,
-        });
-      }
-    }
 
     // Gating clôture : déplacer une carte vers une colonne `DONE` revient à la
     // terminer → mêmes règles que `update()` (refus 409 ou cascade).
     const goingDone = column.status === 'DONE' && task.status !== 'DONE';
+    let cascadeIds: string[] = [];
     if (goingDone) {
       const blocking = await this.listIncompletePredecessors(orgId, taskId);
       if (blocking.length) {
@@ -1331,11 +1317,7 @@ export class TasksService {
             predecessors: blocking,
           });
         }
-        const cascadeIds = blocking.map((p) => p.id);
-        const cascaded = await this.prisma.$transaction((tx) =>
-          this.cascadeComplete(tx, orgId, cascadeIds, null),
-        );
-        this.emitCascadeEvents(orgId, cascaded);
+        cascadeIds = blocking.map((p) => p.id);
       }
     }
 
@@ -1353,11 +1335,39 @@ export class TasksService {
       moveData.holdReason = null;
     }
 
-    const updated = await this.prisma.task.update({
-      where: { id: taskId },
-      data: moveData,
-      include: TASK_INCLUDE,
+    // Cascade de clôture des prédécesseurs + déplacement dans UNE transaction
+    // (comme `update()`) : si le déplacement échoue, aucun prédécesseur n'est
+    // clôturé. Les events de cascade ne partent qu'après le commit.
+    const cascadeRef: { updated: { task: TaskWithRelations; from: TaskStatus }[] } = {
+      updated: [],
+    };
+    const updated = await this.prisma.$transaction(async (tx) => {
+      // Limite WIP revérifiée DANS la transaction, sous verrou par colonne : deux
+      // drops concurrents dans une colonne à 1 place ne passent plus tous les deux.
+      if (column.wipLimit != null && task.boardColumnId !== dto.boardColumnId) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'wip:' + dto.boardColumnId}))`;
+        const inColumn = await tx.task.count({
+          where: { boardColumnId: dto.boardColumnId, deletedAt: null },
+        });
+        if (inColumn >= column.wipLimit) {
+          throw new ConflictException({
+            code: 'WIP_LIMIT_REACHED',
+            message: `La colonne « ${column.name} » a atteint sa limite WIP (${column.wipLimit}).`,
+            wipLimit: column.wipLimit,
+            columnId: column.id,
+          });
+        }
+      }
+      if (cascadeIds.length) {
+        cascadeRef.updated = await this.cascadeComplete(tx, orgId, cascadeIds, null);
+      }
+      return tx.task.update({
+        where: { id: taskId },
+        data: moveData,
+        include: TASK_INCLUDE,
+      });
     });
+    if (cascadeRef.updated.length) this.emitCascadeEvents(orgId, cascadeRef.updated);
 
     // Historique de statut (CFD / re-travail) si la colonne change le statut.
     if (column.status !== task.status) {
@@ -1370,7 +1380,7 @@ export class TasksService {
             fromStatus: task.status,
             toStatus: column.status,
             reason: column.status === 'ON_HOLD' ? moveReason : null,
-            changedById: null,
+            changedById: actor?.userId ?? null,
           },
         })
         .catch(() => { /* best-effort analytics */ });
@@ -1872,6 +1882,12 @@ export class TasksService {
     taskId: string,
     actor: { userId: string; actorKind: 'HUMAN' | 'AGENT' },
   ) {
+    // Le bail d'exécution n'existe que pour les agents (posé au claim agent) :
+    // un heartbeat humain poserait un bail sur une tâche humaine, que le
+    // balayeur reprendrait ensuite à l'expiration.
+    if (actor.actorKind !== 'AGENT') {
+      throw new BadRequestException("Le heartbeat d'exécution est réservé aux agents.");
+    }
     const task = await this.prisma.task.findFirst({
       where: { id: taskId, organizationId: orgId, deletedAt: null },
       select: { id: true, status: true, projectId: true, claimedById: true, retryCount: true },
@@ -2584,11 +2600,16 @@ export class TasksService {
     const nameById = new Map(users.map((u) => [u.id, u.name]));
 
     const num = (d: Prisma.Decimal | null): number | null => (d == null ? null : Number(d));
-    let spent = 0;
+    // Total dépensé sur TOUS les runs (la liste détaillée est bornée à 200 :
+    // sommer la seule liste sous-estimait le budget consommé).
+    const spentAgg = await this.prisma.agentRun.aggregate({
+      where: { organizationId: orgId, taskId },
+      _sum: { cost: true },
+    });
+    const spent = Number(spentAgg._sum.cost ?? 0);
     const runDtos = runs.map((r) => {
       const cost = num(r.cost);
       const derivedCost = num(r.derivedCost);
-      if (cost != null) spent += cost;
       const tokensTotal = (r.tokensIn ?? 0) + (r.tokensOut ?? 0);
       // Anomalie recalculée à la lecture (mêmes règles que report_run).
       let anomaly: 'no_tokens' | 'zero_cost' | 'below_reference' | null = null;
@@ -2936,6 +2957,22 @@ export class TasksService {
       },
       take: 100,
     });
+    // `allDone`/`pending` portent sur TOUTES les sous-tâches, pas sur les 100
+    // listées : au-delà, une sous-tâche ouverte non listée rendait `allDone` vrai.
+    const [subtaskTotal, openBeyond] = await Promise.all([
+      this.prisma.task.count({ where: { parentTaskId: taskId, organizationId: orgId, deletedAt: null } }),
+      this.prisma.task.findMany({
+        where: {
+          parentTaskId: taskId,
+          organizationId: orgId,
+          deletedAt: null,
+          status: { notIn: [TaskStatus.DONE, TaskStatus.APPROVED] },
+          id: { notIn: subtasks.map((s) => s.id) },
+        },
+        select: { number: true },
+        orderBy: { number: 'asc' },
+      }),
+    ]);
     const approved = subtasks.length
       ? await this.prisma.deliverable.findMany({
           where: {
@@ -2981,11 +3018,20 @@ export class TasksService {
     return {
       parent: { taskId: parent.id, number: parent.number, title: parent.title, status: parent.status },
       count: items.length,
+      /** Nombre total de sous-tâches (la liste `subtasks` est bornée à 100). */
+      total: subtaskTotal,
+      truncated: subtaskTotal > items.length,
       /** Plancher de preuve du parent + maillon le plus faible de l'arbre. */
       verification,
       /** true = toutes les sous-tâches sont closes : la consolidation peut se faire. */
-      allDone: items.length > 0 && items.every((i) => DONE_ENOUGH.includes(i.status as TaskStatus)),
-      pending: items.filter((i) => !DONE_ENOUGH.includes(i.status as TaskStatus)).map((i) => i.number),
+      allDone:
+        items.length > 0 &&
+        openBeyond.length === 0 &&
+        items.every((i) => DONE_ENOUGH.includes(i.status as TaskStatus)),
+      pending: [
+        ...items.filter((i) => !DONE_ENOUGH.includes(i.status as TaskStatus)).map((i) => i.number),
+        ...openBeyond.map((t) => t.number),
+      ],
       subtasks: items,
     };
   }
@@ -3251,7 +3297,9 @@ export class TasksService {
     // S3Service est @Global — résolu en lazy (comme les hooks) pour ne pas
     // alourdir le constructeur ni le TasksModule.
     const s3 = this.moduleRef.get(S3Service, { strict: false });
-    const buffer = await s3.getObjectBuffer(s3.buckets.charters, doc.storageKey);
+    // Lecture bornée (Range) à CAP + 1 octet : suffit pour savoir si c'est tronqué,
+    // sans charger tout l'objet en RAM avant de le couper.
+    const buffer = await s3.getObjectPrefix(s3.buckets.charters, doc.storageKey, CAP + 1);
     const truncated = buffer.length > CAP;
     return {
       document: meta,

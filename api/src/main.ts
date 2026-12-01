@@ -12,8 +12,10 @@ import { OPENAPI_DESCRIPTION, redocHtml, redocInitJs } from './openapi';
 import { PUBLIC_API_KEY, PublicApiMeta } from './rbac/require-permissions.decorator';
 import { ExceptionI18nFilter } from './common/i18n/exception-i18n.filter';
 import { RingBufferLogger } from './common/ring-buffer-logger';
+import { assertProductionJwtSecrets } from './config/assert-secrets';
 
 async function bootstrap() {
+  assertProductionJwtSecrets();
   // bodyParser désactivé pour le remplacer par UN parser JSON qui accepte aussi
   // le `application/scim+json` de SCIM (RFC 7644). Sans ça, soit les bodies SCIM
   // ne sont pas parsés (parser ajouté en plus), soit ajouter un parser shadowe

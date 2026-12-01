@@ -29,7 +29,11 @@ export class ExternalTasksController {
   @Post()
   @RequirePermissions('time:log')
   upsert(@CurrentUser() user: AuthUser, @Body() dto: UpsertExternalTaskDto) {
-    return this.svc.upsert(user.orgId, { userId: user.userId }, dto);
+    return this.svc.upsert(
+      user.orgId,
+      { userId: user.userId, email: user.email, mayAssignOthers: !!user.isOrgToken || user.isAdmin },
+      dto,
+    );
   }
 
   /** Recherche de tickets existants (picker timesheet). */

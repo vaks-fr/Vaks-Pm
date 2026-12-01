@@ -1417,10 +1417,15 @@ export class NotificationsService {
     const logo = prefs.logoUrl ? await this.loadInlineLogo(orgId, prefs.logoUrl) : null;
     if (logo && prefs.logoUrl === logo.url) {
       const cid = 'vaks-org-logo';
-      // Le HTML contient l'URL escaped — voir email-templates.escape(). Le `?` et `&`
-      // sont préservés par escape() (`escape` ne touche ni l'un ni l'autre), donc on
-      // peut faire un split/join littéral sur l'URL stockée.
-      html = html.split(logo.url).join(`cid:${cid}`);
+      // Le HTML contient l'URL ÉCHAPPÉE (email-templates.escape : `&` → `&amp;`,
+      // `"` → `&quot;`…) : on remplace cette forme-là, sinon toute URL avec une
+      // query string (`?a=1&b=2`) n'était jamais embarquée en CID.
+      const escapedUrl = logo.url
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+      html = html.split(escapedUrl).join(`cid:${cid}`);
       inlineImages.push({
         cid,
         base64: logo.base64,

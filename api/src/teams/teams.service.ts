@@ -453,11 +453,13 @@ export class TeamsService {
         const ids = members.map((m) => m.userId);
         if (ids.length) {
           const actor: CallerCtx = caller ?? { userId: '', isAdmin: true };
-          void this.seats.reconcileAutoLicense(
-            orgId,
-            dto.autoLicense ? { grant: ids } : { revoke: ids },
-            { actorId: actor.userId || null, via: 'team_auto' },
-          );
+          void this.seats
+            .reconcileAutoLicense(
+              orgId,
+              dto.autoLicense ? { grant: ids } : { revoke: ids },
+              { actorId: actor.userId || null, via: 'team_auto' },
+            )
+            .catch(() => { /* best-effort, comme autoLicense() — jamais de rejet non géré */ });
         }
       }
       return updated;

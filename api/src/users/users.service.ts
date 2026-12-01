@@ -820,10 +820,15 @@ export class UsersService {
         });
       }
 
-      // 4. IP / User-Agent des sessions (on blanchit, on ne supprime pas).
+      // 4. Sessions : IP / User-Agent blanchis (on ne supprime pas) ET révoquées,
+      // comme `softDelete` — un compte anonymisé ne doit plus pouvoir rafraîchir.
       await tx.refreshToken.updateMany({
         where: { userId: id },
         data: { ipAddress: null, userAgent: null },
+      });
+      await tx.refreshToken.updateMany({
+        where: { userId: id, revokedAt: null },
+        data: { revokedAt: new Date() },
       });
 
       // 5. PII figée dans le JSON : `AuditLog.detail` (diffs) + `WebhookDelivery.payload`.

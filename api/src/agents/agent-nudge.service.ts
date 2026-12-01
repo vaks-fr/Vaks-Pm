@@ -197,6 +197,9 @@ export class AgentNudgeService {
 
   /** Valide le format puis persiste les CIDR + entrée d'audit (CRITICAL). */
   async setInternalCidrs(orgId: string, cidrs: string[], actorId: string) {
+    if (cidrs != null && !Array.isArray(cidrs)) {
+      throw new BadRequestException('`cidrs` doit être un tableau de CIDR.');
+    }
     const cleaned = (cidrs ?? []).map((c) => String(c).trim()).filter(Boolean);
     for (const c of cleaned) {
       const m = c.match(/^(.+)\/(\d+)$/);
@@ -777,7 +780,8 @@ export class AgentNudgeService {
     const rows = await this.prisma.agentNudgeDelivery.findMany({
       where: { organizationId: orgId },
       orderBy: { queuedAt: 'desc' },
-      take: Math.min(Math.max(limit, 1), 500),
+      // `limit` vient d'un query param : non numérique → défaut (pas de `take: NaN` → 500).
+      take: Number.isFinite(limit) ? Math.min(Math.max(Math.floor(limit), 1), 500) : 100,
     });
     const names = await this.agentNames(orgId, rows.map((r) => r.agentUserId));
     return rows.map((r) => ({
@@ -816,7 +820,10 @@ export class AgentNudgeService {
   // Helpers
   // ============================================================
 
-  private sanitizeEvents(events?: string[]): string[] {
+  private sanitizeEvents(events?: unknown): string[] {
+    if (events != null && !Array.isArray(events)) {
+      throw new BadRequestException('`events` doit être un tableau de noms d’événements.');
+    }
     if (!events || events.length === 0) return []; // [] = tous les events de nudge
     if (events.includes('*')) return [];
     const set = new Set<string>(NUDGE_EVENTS);

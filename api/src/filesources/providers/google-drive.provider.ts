@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { importPKCS8, SignJWT } from 'jose';
 import {
   GOOGLE_TOKEN_ENDPOINT,
@@ -17,6 +17,10 @@ import {
   FileSourceProvider,
   ProviderDescriptor,
 } from '../file-source-provider.types';
+import { MAX_FILE_BYTES } from '../text-extraction';
+
+/** Identifiant Drive (fichier, dossier, drive partagé) : alphabet base64url. */
+const DRIVE_ID_RE = /^[A-Za-z0-9_-]{1,200}$/;
 
 /** Base de l'API Drive v3 (constante — jamais reconstruite côté appelant). */
 const DRIVE_API = 'https://www.googleapis.com/drive/v3';
@@ -153,7 +157,13 @@ export class GoogleDriveProvider implements FileSourceProvider {
   /** Access token Drive (readonly), depuis le cache si frais, sinon (re)minté. */
   private async accessToken(ctx: FileSourceContext): Promise<string> {
     const now = Math.floor(Date.now() / 1000);
-    const cached = this.tokenCache.get(ctx.orgId);
+    // Clé = org + empreinte de la config/secret d'auth : changer de compte de
+    // service, de sujet impersonné ou de mode ne ressert pas l'ancien jeton.
+    const cacheKey = `${ctx.orgId}:${createHash('sha256')
+      .update(JSON.stringify([ctx.config, ctx.secret]))
+      .digest('hex')
+      .slice(0, 16)}`;
+    const cached = this.tokenCache.get(cacheKey);
     // Marge de 60 s pour ne pas servir un token au bord de l'expiration.
     if (cached && cached.exp - 60 > now) return cached.token;
 
@@ -168,7 +178,11 @@ export class GoogleDriveProvider implements FileSourceProvider {
       throw new FileSourceError('FS_AUTH_FAILED', `Token Google indisponible : ${(e as Error).message}`);
     }
     if (!token) throw new FileSourceError('FS_AUTH_FAILED', 'Google OAuth2 : access_token absent.');
-    this.tokenCache.set(ctx.orgId, { token, exp: now + 3300 });
+    if (this.tokenCache.size >= 1000) {
+      for (const [k, v] of this.tokenCache) if (v.exp <= now) this.tokenCache.delete(k);
+      if (this.tokenCache.size >= 1000) this.tokenCache.clear();
+    }
+    this.tokenCache.set(cacheKey, { token, exp: now + 3300 });
     return token;
   }
 
@@ -271,6 +285,12 @@ export class GoogleDriveProvider implements FileSourceProvider {
   async list(ctx: FileSourceContext, opts: { folderId?: string; cursor?: string }): Promise<FileListResult> {
     const parent = opts.folderId || this.rootFolderId(ctx);
     if (!parent) throw new FileSourceError('FS_SOURCE_UNAVAILABLE', 'Dossier racine Google Drive non configuré.');
+    // `folderId` vient de la requête et finit dans le langage de requête Drive :
+    // un id Drive n'a que [A-Za-z0-9_-]. Sans ce contrôle, `x' in parents or '…`
+    // listerait des fichiers hors du dossier racine configuré.
+    if (!DRIVE_ID_RE.test(parent)) {
+      throw new FileSourceError('FS_SOURCE_UNAVAILABLE', 'Identifiant de dossier Google Drive invalide.');
+    }
     const token = await this.accessToken(ctx);
     const params = new URLSearchParams({
       q: `'${parent.replace(/'/g, "\\'")}' in parents and trashed = false`,
@@ -373,6 +393,15 @@ export class GoogleDriveProvider implements FileSourceProvider {
         signal: ac.signal,
       });
       if (!this.ok(res.status)) return { status: res.status, headers: res.headers, buffer: null };
+      // Refuser AVANT de charger en mémoire un fichier que l'extraction rejettera.
+      const declared = Number(res.headers.get('content-length') ?? '');
+      if (Number.isFinite(declared) && declared > MAX_FILE_BYTES) {
+        ac.abort();
+        throw new FileSourceError('FS_FILE_TOO_LARGE', 'Fichier trop volumineux pour l’extraction de texte.', {
+          sizeBytes: declared,
+          maxBytes: MAX_FILE_BYTES,
+        });
+      }
       const buffer = Buffer.from(await res.arrayBuffer());
       return { status: res.status, headers: res.headers, buffer };
     } finally {

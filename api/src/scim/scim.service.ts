@@ -421,10 +421,20 @@ export class ScimService {
       }
     }
     await this.assertNameFree(actor.orgId, name);
-    const team = await this.prisma.team.create({
-      data: { organizationId: actor.orgId, name, externalId, source: 'SCIM' },
-      select: { id: true, name: true },
-    });
+    let team: { id: string; name: string };
+    try {
+      team = await this.prisma.team.create({
+        data: { organizationId: actor.orgId, name, externalId, source: 'SCIM' },
+        select: { id: true, name: true },
+      });
+    } catch (e) {
+      // Création concurrente du même nom (check-then-act) : 409 `uniqueness`
+      // comme pour les users, pas un 500 que l'IdP rejouerait en boucle.
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        throw new ConflictException(`A team named "${name}" already exists.`);
+      }
+      throw e;
+    }
     const set = await this.setMembers(actor, team.id, body.members?.map((m) => m.value ?? '').filter(Boolean) ?? []);
     const t = await this.teamForScim({ id: team.id });
     this.auditedGroup('scim.group.provisioned', actor, team, {

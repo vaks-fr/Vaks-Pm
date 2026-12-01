@@ -2,6 +2,10 @@ import { BadRequestException, Injectable, Logger, NotFoundException, OnApplicati
 import { PrismaService } from '../prisma/prisma.service';
 import { RoleScope, SYSTEM_ROLES } from '@vaks-pm/shared';
 import type { Prisma } from '@db';
+import { TenancyService } from '../tenancy/tenancy.service';
+import { TenantConnectionService } from '../tenancy/tenant-connection.service';
+import { TenantContext } from '../tenancy/tenant-context.service';
+import { listTenantSlugs } from '../tenancy/tenant-db-name';
 
 /**
  * Source de vérité pour les rôles système. Au boot, on s'assure que chaque
@@ -13,7 +17,12 @@ import type { Prisma } from '@db';
 export class RolesService implements OnApplicationBootstrap {
   private readonly logger = new Logger(RolesService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tenancy: TenancyService,
+    private readonly conn: TenantConnectionService,
+    private readonly tenantCtx: TenantContext,
+  ) {}
 
   async onApplicationBootstrap() {
     try {
@@ -22,6 +31,26 @@ export class RolesService implements OnApplicationBootstrap {
     } catch (e) {
       // Ne bloque pas le démarrage si la DB n'est pas prête (CI, tests).
       this.logger.warn(`Role sync skipped: ${(e as Error).message}`);
+    }
+    // Pooled : les orgs vivent dans les bases `<db>_<slug>` — sans ce passage,
+    // un changement de SYSTEM_ROLES (permission ajoutée…) ne les atteint jamais.
+    if (this.tenancy.mode !== 'pooled') return;
+    let slugs: string[] = [];
+    try {
+      slugs = await listTenantSlugs(this.prisma);
+    } catch (e) {
+      this.logger.warn(`Role sync: tenant enumeration failed — ${(e as Error).message}`);
+    }
+    for (const slug of slugs) {
+      try {
+        const client = this.conn.getClient({ id: slug, slug });
+        await this.tenantCtx.run({ client, slug }, async () => {
+          await this.renameLegacyKeys();
+          await this.syncSystemRolesAcrossOrgs();
+        });
+      } catch (e) {
+        this.logger.warn(`Role sync skipped for tenant=${slug}: ${(e as Error).message}`);
+      }
     }
   }
 

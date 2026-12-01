@@ -159,7 +159,7 @@ function computeSuggestedDueOffset(
   monday: Date,
   hoursPerDay = HOURS_PER_DAY,
 ): number {
-  if (!(estimateHours > 0)) return startOffset;
+  if (!(estimateHours > 0) || !(hoursPerDay > 0)) return startOffset;
   const N = Math.max(1, assigneeCount);
   const dailyCap = hoursPerDay * N;
   let remaining = estimateHours;
@@ -2962,12 +2962,21 @@ function DependentShiftModal({
 }) {
   const { t } = useTranslation('tasks');
   useEffect(() => {
+    // Capture + stopPropagation : le listener Échap du drawer (phase bubble) ne
+    // voit pas la touche ; preventDefault sur Entrée évite le double déclenchement
+    // via le bouton autoFocus.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-      else if (e.key === 'Enter') onApply();
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        onApply();
+      }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [onApply, onClose]);
 
   const n = successors.length;
@@ -3102,11 +3111,15 @@ export function PredecessorBlockModal({
 }) {
   const { t } = useTranslation('tasks');
   useEffect(() => {
+    // Capture + stopPropagation : Échap ferme la modale, pas aussi le drawer.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel();
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onCancel();
+      }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [onCancel]);
 
   const n = predecessors.length;
@@ -3216,11 +3229,15 @@ export function HoldReasonModal({
   const { t } = useTranslation('tasks');
   const [reason, setReason] = useState(initial);
   useEffect(() => {
+    // Capture + stopPropagation : Échap ferme la modale, pas aussi le drawer.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [onClose]);
 
   return (
@@ -6024,13 +6041,17 @@ function AutoSplitDialog({
     };
   }, [userId]);
 
-  // ESC pour fermer.
+  // ESC pour fermer — en capture + stopPropagation : ferme cette modale sans
+  // fermer aussi le drawer de la tâche (son listener est en phase bubble).
   useEffect(() => {
     function esc(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
     }
-    window.addEventListener('keydown', esc);
-    return () => window.removeEventListener('keydown', esc);
+    window.addEventListener('keydown', esc, true);
+    return () => window.removeEventListener('keydown', esc, true);
   }, [onClose]);
 
   // Warnings purement front (la vérité finale vient du preview serveur).

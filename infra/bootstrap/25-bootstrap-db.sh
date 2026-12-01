@@ -7,6 +7,15 @@
 set -euo pipefail
 : "${POSTGRES_USER:?}"; : "${POSTGRES_PASSWORD:?}"; : "${POSTGRES_DB:?}"
 
+# Ces valeurs sont interpolées dans du SQL exécuté en SUPERUSER : identifiants
+# restreints à un nom SQL simple, et `'` du mot de passe doublé (littéral SQL).
+IDENT_RE='^[A-Za-z_][A-Za-z0-9_]*$'
+if [[ ! "$POSTGRES_USER" =~ $IDENT_RE ]] || [[ ! "$POSTGRES_DB" =~ $IDENT_RE ]]; then
+  echo "[25] POSTGRES_USER / POSTGRES_DB doivent correspondre à $IDENT_RE" >&2
+  exit 1
+fi
+PW_SQL="${POSTGRES_PASSWORD//\'/\'\'}"
+
 # Attend que PostgreSQL soit prêt (Patroni peut prendre quelques secondes au démarrage).
 for i in $(seq 1 30); do
   if sudo -u postgres psql -p 5432 -tAc "SELECT 1" >/dev/null 2>&1; then break; fi
@@ -32,9 +41,9 @@ BEGIN
   -- CREATEDB requis : en mode pooled, l'app crée elle-même la base de chaque
   -- tenant (<db>_<slug>) via provision-tenant.js avec ce rôle.
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${POSTGRES_USER}') THEN
-    CREATE ROLE ${POSTGRES_USER} LOGIN CREATEDB PASSWORD '${POSTGRES_PASSWORD}';
+    CREATE ROLE ${POSTGRES_USER} LOGIN CREATEDB PASSWORD '${PW_SQL}';
   ELSE
-    ALTER ROLE ${POSTGRES_USER} WITH LOGIN CREATEDB PASSWORD '${POSTGRES_PASSWORD}';
+    ALTER ROLE ${POSTGRES_USER} WITH LOGIN CREATEDB PASSWORD '${PW_SQL}';
   END IF;
 END
 \$\$;

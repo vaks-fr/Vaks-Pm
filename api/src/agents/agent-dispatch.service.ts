@@ -111,6 +111,9 @@ export class AgentDispatchService {
         labels: { select: { label: { select: { name: true } } } },
         requiredSkills: { select: { skillId: true, level: true } },
       },
+      // Ordre stable avant la borne : les plus urgentes puis les plus anciennes,
+      // sinon l'échantillon scanné dépend de l'ordre physique des lignes.
+      orderBy: [{ dueDate: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
       take: this.SCAN_LIMIT,
     });
     if (tasks.length === 0) return { ranked: [], reason: 'no_candidates', evaluated: 0 };

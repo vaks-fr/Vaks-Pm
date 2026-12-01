@@ -8,6 +8,13 @@
  * qui POSTent du JSON l'ajoutent eux-mêmes via spread
  * (`{ 'Content-Type': 'application/json', ...internalHeaders(tenantSlug) }`).
  */
+/** Timeout des appels internes worker → API : une API figée ne doit pas bloquer
+ *  un job (et son slot de concurrence BullMQ) indéfiniment. */
+export const INTERNAL_TIMEOUT_MS = 15_000;
+export function internalSignal(): AbortSignal {
+  return AbortSignal.timeout(INTERNAL_TIMEOUT_MS);
+}
+
 export function internalHeaders(tenantSlug?: string | null): Record<string, string> {
   const headers: Record<string, string> = {};
   const token = process.env.WORKER_API_TOKEN;

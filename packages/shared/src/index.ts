@@ -1432,6 +1432,8 @@ export interface AgentSyncResultDto {
   created: number;
   updated: number;
   suspended: number;
+  /** Agents ignorés faute de propriétaire résolvable (ni owner natif, ni defaultOwnerId). */
+  skipped: number;
   /** Nouvelles identités NON créées faute de place sous le plafond d'agents
    *  (freemium). Le sync ne 403 pas en bloc — il rapporte le débordement. */
   skippedOverLimit?: number;

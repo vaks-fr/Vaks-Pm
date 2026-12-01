@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, ParseIntPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../rbac/permissions.guard';
@@ -30,7 +30,12 @@ export class NotificationsController {
     @CurrentUser() user: AuthUser,
     @Body() body: { to?: string },
   ) {
-    const to = (body?.to ?? user.email).trim();
+    const to = String(body?.to ?? user.email).trim();
+    // UNE adresse simple : pas de liste (`,` `;`) que nodemailer enverrait à
+    // plusieurs destinataires, ni d'espace / chevron / retour ligne.
+    if (to.length > 254 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to)) {
+      throw new BadRequestException('Adresse email de test invalide.');
+    }
     return this.svc.sendTest(user.orgId, to, user.email);
   }
 

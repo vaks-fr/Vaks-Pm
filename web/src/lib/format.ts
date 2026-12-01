@@ -22,8 +22,11 @@ import { useAuth } from '../auth/AuthContext';
 function toDate(input: Date | string | number): Date {
   if (input instanceof Date) return input;
   if (typeof input === 'number') return new Date(input);
-  // ISO court "YYYY-MM-DD" : on force UTC pour éviter le drift TZ.
-  if (/^\d{4}-\d{2}-\d{2}$/.test(input)) return new Date(input + 'T00:00:00Z');
+  // ISO court "YYYY-MM-DD" (date calendaire, sans heure) : minuit LOCAL. Les
+  // formatters ci-dessous affichent dans le fuseau du navigateur ; un minuit UTC
+  // devenait la VEILLE pour tout utilisateur à l'ouest de Greenwich.
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(input);
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   return new Date(input);
 }
 

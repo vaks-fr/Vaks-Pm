@@ -646,8 +646,8 @@ function CountrySelect({
   );
   const [degraded, setDegraded] = useState(COUNTRY_DEGRADED);
   useEffect(() => {
-    if (COUNTRY_CACHE) {
-      setDegraded(COUNTRY_DEGRADED);
+    if (COUNTRY_CACHE && !COUNTRY_DEGRADED) {
+      setDegraded(false);
       return;
     }
     api
@@ -4334,11 +4334,13 @@ export function AdminPanel({ onExit, lockedNoSeat, agentAdminOnly }: AdminPanelP
     if (s.id === 'notif.preview') {
       try {
         const r = await api.previewNotificationTemplate('assignment');
-        // Sécurité : on ouvre l'aperçu via un blob: (origine opaque), pas
-        // document.write dans une fenêtre same-origin. Si un champ de branding
-        // était reflété sans échappement, le script ne s'exécuterait pas sur
-        // l'origine de l'app (pas d'accès au localStorage / tokens).
-        const blob = new Blob([r.html], { type: 'text/html' });
+        // Sécurité : une URL blob: est SAME-ORIGIN avec l'app (ce n'est pas une
+        // origine opaque, contrairement à data:). On préfixe donc une CSP qui
+        // interdit tout script : si un champ de branding était reflété sans
+        // échappement, il ne pourrait pas lire le localStorage / les tokens.
+        const csp =
+          '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src * data: blob:; style-src \'unsafe-inline\'; font-src *">';
+        const blob = new Blob([csp + r.html], { type: 'text/html' });
         const url = URL.createObjectURL(blob);
         window.open(url, '_blank', 'noopener,noreferrer');
         setTimeout(() => URL.revokeObjectURL(url), 60_000);

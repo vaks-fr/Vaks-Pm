@@ -1,5 +1,5 @@
 import { TeamsJob } from '../queues';
-import { internalHeaders } from '../internal-headers';
+import { internalHeaders, internalSignal } from '../internal-headers';
 
 /**
  * Worker BullMQ pour la file `teams` (provisioning Microsoft Teams via Graph).
@@ -76,7 +76,7 @@ class ContextHttpError extends Error {
 async function fetchContext(job: TeamsJob): Promise<ProvisionContext | null> {
   const base = process.env.INTERNAL_API_URL ?? 'http://api:3000';
   const url = `${base}/api/v1/internal/teams-provisioning/projects/${job.projectId}/context?action=${job.action}`;
-  const res = await fetch(url, { headers: internalHeaders(job.tenantSlug) });
+  const res = await fetch(url, { headers: internalHeaders(job.tenantSlug), signal: internalSignal() });
   if (!res.ok) {
     const txt = await safeText(res);
     throw new ContextHttpError(`context HTTP ${res.status}${txt ? ` — ${txt}` : ''}`, res.status);
@@ -93,6 +93,7 @@ async function reportResult(job: TeamsJob, body: ResultBody): Promise<void> {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json', ...internalHeaders(job.tenantSlug) },
       body: JSON.stringify(body),
+      signal: internalSignal(),
     });
   } catch {
     /* best-effort observability */
@@ -109,7 +110,11 @@ async function graph(
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
-    const res = await fetch(path.startsWith('http') ? path : `${GRAPH}${path}`, {
+    const target = path.startsWith('http') ? path : `${GRAPH}${path}`;
+    if (new URL(target).hostname !== 'graph.microsoft.com') {
+      throw new Error('Refusing non-Graph URL for an authenticated Graph call.');
+    }
+    const res = await fetch(target, {
       method,
       headers: {
         Authorization: `Bearer ${token}`,

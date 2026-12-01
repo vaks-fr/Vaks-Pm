@@ -29,6 +29,7 @@ import {
   CreateSkillPackDto,
   SetPackTeamScopeDto,
   SetProjectSkillsDto,
+  SetTaskSkillsDto,
   SetTeamSkillsDto,
   UpdateSkillDto,
   UpsertUserSkillDto,
@@ -187,12 +188,15 @@ export class SkillsController {
   setTaskSkills(
     @CurrentUser() user: AuthUser,
     @Param('taskId', ParseUUIDPipe) taskId: string,
-    @Body() body: { items: Array<{ skillId: string; level?: number }> },
+    @Body() body: SetTaskSkillsDto,
   ) {
+    // Doublons dédupliqués (sinon violation d'unicité task×skill → 500).
+    const seen = new Set<string>();
+    const items = (body.items ?? []).filter((it) => !seen.has(it.skillId) && !!seen.add(it.skillId));
     return this.svc.setTaskRequiredSkills(
       user.orgId,
       taskId,
-      body.items ?? [],
+      items,
       { isAdmin: user.isAdmin },
     );
   }

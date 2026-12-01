@@ -304,6 +304,7 @@ export class ProjectsController {
    * (tâches, temps, allocations) et seul l'archivage est possible.
    */
   @Delete(':projectId')
+  @ProjectAccess(fromProjectParam('projectId'))
   @RequirePermissions('project:delete')
   remove(
     @CurrentUser() user: AuthUser,
@@ -332,6 +333,7 @@ export class ProjectsController {
   }
 
   @Post(':projectId/managers')
+  @ProjectAccess(fromProjectParam('projectId'))
   @RequirePermissions('project:assign_managers')
   addManager(
     @CurrentUser() user: AuthUser,
@@ -342,6 +344,7 @@ export class ProjectsController {
   }
 
   @Delete(':projectId/managers/:userId')
+  @ProjectAccess(fromProjectParam('projectId'))
   @RequirePermissions('project:assign_managers')
   removeManager(
     @CurrentUser() user: AuthUser,
@@ -356,6 +359,7 @@ export class ProjectsController {
    * project-scoped — PROJECT_MANAGER, CONTRIBUTOR, VIEWER ou GUEST.
    */
   @Post(':projectId/members')
+  @ProjectAccess(fromProjectParam('projectId'))
   @RequirePermissions('project:assign_managers')
   addMember(
     @CurrentUser() user: AuthUser,
@@ -377,6 +381,7 @@ export class ProjectsController {
    * de communication (annonces, jalons, statut projet), aucun droit associé.
    */
   @Patch(':projectId/members/:userId')
+  @ProjectAccess(fromProjectParam('projectId'))
   @RequirePermissions('project:assign_managers')
   updateMember(
     @CurrentUser() user: AuthUser,
@@ -388,6 +393,7 @@ export class ProjectsController {
   }
 
   @Delete(':projectId/members/:userId')
+  @ProjectAccess(fromProjectParam('projectId'))
   @RequirePermissions('project:assign_managers')
   removeMember(
     @CurrentUser() user: AuthUser,
@@ -412,6 +418,7 @@ export class ProjectsController {
   }
 
   @Post(':projectId/teams')
+  @ProjectAccess(fromProjectParam('projectId'))
   @RequirePermissions('project:assign_managers')
   addTeam(
     @CurrentUser() user: AuthUser,
@@ -423,6 +430,7 @@ export class ProjectsController {
 
   /** Change le niveau d'accès project-scopé d'une équipe déjà assignée. */
   @Patch(':projectId/teams/:teamId')
+  @ProjectAccess(fromProjectParam('projectId'))
   @RequirePermissions('project:assign_managers')
   setTeamRole(
     @CurrentUser() user: AuthUser,
@@ -438,6 +446,7 @@ export class ProjectsController {
    * projet qui appartiennent au roster de l'équipe détachée.
    */
   @Delete(':projectId/teams/:teamId')
+  @ProjectAccess(fromProjectParam('projectId'))
   @RequirePermissions('project:assign_managers')
   removeTeam(
     @CurrentUser() user: AuthUser,
@@ -455,6 +464,7 @@ export class ProjectsController {
 
   /** Candidats à ajouter comme membre direct : restreints aux équipes assignées. */
   @Get(':projectId/candidates')
+  @ProjectAccess(fromProjectParam('projectId'))
   @RequirePermissions('project:assign_managers')
   listCandidates(
     @CurrentUser() user: AuthUser,
@@ -576,6 +586,7 @@ export class ProjectsController {
    * `PATCH /projects/:id { status: 'ACTIVE' }` deviendra autorisé.
    */
   @Post(':projectId/charter/signed-document')
+  @ProjectAccess(fromProjectParam('projectId'))
   @RequirePermissions('project:update')
   @UseInterceptors(
     FileInterceptor('file', {

@@ -1,4 +1,13 @@
-import { IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Min } from 'class-validator';
+import { IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Max, Min } from 'class-validator';
+
+/**
+ * Bornes hautes d'un run déclaré : un agent ne peut pas épuiser un budget ni
+ * fausser la facturation avec un coût/volume absurde (l'anti-triche
+ * `detectAnomaly` ne voit que les coûts trop BAS). `AgentRun.cost` est un
+ * Decimal(12,4) (< 1e8) et les tokens des Int (< 2^31).
+ */
+export const AGENT_RUN_MAX_TOKENS = 100_000_000;
+export const AGENT_RUN_MAX_COST = 100_000;
 
 /** Déclaration d'un run d'agent (coût réel). Un agent ne déclare que le sien. */
 export class CreateAgentRunDto {
@@ -18,17 +27,20 @@ export class CreateAgentRunDto {
   @IsOptional()
   @IsInt()
   @Min(0)
+  @Max(AGENT_RUN_MAX_TOKENS)
   tokensIn?: number;
 
   @IsOptional()
   @IsInt()
   @Min(0)
+  @Max(AGENT_RUN_MAX_TOKENS)
   tokensOut?: number;
 
   /** Coût réel en € (devise org). */
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(AGENT_RUN_MAX_COST)
   cost?: number;
 
   /**

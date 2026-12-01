@@ -10,6 +10,7 @@ import { getEmailQueue } from './email-queue';
 import { toCsv } from '../common/csv.util';
 import { buildXlsx, type XlsxSheet } from '../common/xlsx.util';
 import { reportT } from '../common/i18n/report-i18n';
+import { tenantDbLikePattern } from '../tenancy/tenant-db-name';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -78,9 +79,10 @@ export class BillingExportSchedulerService implements OnModuleInit, OnModuleDest
       return [];
     }
     const rows = await this.prisma.$queryRawUnsafe<{ datname: string }[]>(
-      `SELECT datname FROM pg_database WHERE datname LIKE '${dbName}\\_%' AND datallowconn = true`,
+      `SELECT datname FROM pg_database WHERE datname LIKE $1 AND datallowconn = true`,
+      tenantDbLikePattern(dbName),
     );
-    return rows.map((r) => r.datname.replace(/^[^_]+_/, ''));
+    return rows.map((r) => r.datname.slice(dbName.length + 1)).filter(Boolean);
   }
 
   private async processAllOrgs(): Promise<void> {

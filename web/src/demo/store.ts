@@ -101,6 +101,12 @@ export function nextId(prefix: string): string {
 
 /** Utilisateur « visiteur » courant (PM connecté). */
 export function currentUser(): UserDto {
-  const s = getState();
+  let s = getState();
+  // État persisté corrompu (liste d'utilisateurs vide) : on repart du seed plutôt
+  // que de renvoyer `undefined` à des appelants qui font `currentUser().id`.
+  if (!s.users.length) {
+    resetDemo();
+    s = getState();
+  }
   return s.users.find((u) => u.id === s.meId) ?? s.users[0];
 }

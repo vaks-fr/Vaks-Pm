@@ -137,7 +137,7 @@ export class McpToolQuotaInterceptor implements NestInterceptor {
     const reject = (name: string, limit: number): never => {
       res.setHeader('Retry-After', String(MCP_USAGE_WINDOW_SEC));
       throw new HttpException(
-        `Quota de l'outil « ${name} » atteint pour cette organisation (${limit} appels/minute).`,
+        `Quota de l'outil « ${name} » atteint pour ce jeton (${limit} appels/minute).`,
         HttpStatus.TOO_MANY_REQUESTS,
       );
     };

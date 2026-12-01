@@ -37,7 +37,8 @@ export class TicketingSearchController {
     @Query('q') q: string,
     @Query('limit') limit?: string,
   ) {
-    const parsedLimit = limit ? Math.min(parseInt(limit, 10) || 20, 50) : 20;
+    // Borné à [1, 50] : une valeur négative partait telle quelle chez ServiceNow.
+    const parsedLimit = limit ? Math.max(1, Math.min(parseInt(limit, 10) || 20, 50)) : 20;
     return this.svc.search(user.orgId, user.email, source ?? '', q ?? '', parsedLimit);
   }
 }

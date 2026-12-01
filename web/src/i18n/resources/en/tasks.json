@@ -83,6 +83,7 @@
     "due": "Due",
     "estimate": "Est.",
     "progress": "Progress",
+    "otherAssignees": "Unassigned / other",
     "priorityGroup": "{{priority}} priority",
     "prio": {
       "urgent": "Urgent",

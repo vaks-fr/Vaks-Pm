@@ -38,6 +38,9 @@ import {
   WorkloadGridQuery,
 } from './dto/allocation.dto';
 
+/** Plage max de la grille workload (jours) : ~2 ans. */
+const MAX_GRID_DAYS = 731;
+
 const MS_PER_DAY = 86_400_000;
 
 /** Borne dure du remplissage auto-split : empêche de boucler sur des inputs
@@ -1466,6 +1469,10 @@ export class WorkloadService {
     const to = startOfUtcDay(new Date(q.to));
     if (to.getTime() < from.getTime())
       throw new BadRequestException('to must be on or after from');
+    // La grille est calculée jour × utilisateur : une plage de plusieurs années
+    // ferait des millions de cellules dans une seule requête.
+    if ((to.getTime() - from.getTime()) / 86_400_000 > MAX_GRID_DAYS)
+      throw new BadRequestException(`date range too large (max ${MAX_GRID_DAYS} days)`);
 
     // 1. Users in scope. Humains seulement : la capacité des agents IA n'est
     // pas des heures (concurrence + budgets) — jamais dans la grille workload.

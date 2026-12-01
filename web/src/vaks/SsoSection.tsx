@@ -265,16 +265,25 @@ export default function SsoSection({ flash, roles }: { flash: Flash; roles: Role
   const issueScimToken = async (rotate: boolean) => {
     setScimBusy(true);
     try {
-      // Rotation = révoquer les jetons SCIM existants avant d'en émettre un neuf.
-      if (rotate) {
-        for (const tok of scimTokens) await api.deleteOrgApiToken(tok.id);
-      }
+      // Rotation : on émet d'abord le nouveau jeton, PUIS on révoque les anciens.
+      // Dans l'ordre inverse, un échec en cours de route laissait l'org sans
+      // aucun jeton SCIM actif (provisioning coupé).
+      const previous = rotate ? [...scimTokens] : [];
       const created = await api.createOrgApiToken({
         name: 'SCIM provisioning',
         scopes: ['scim:provision'],
         expiresAt: new Date(Date.now() + SCIM_TOKEN_TTL_MS).toISOString(),
       });
       setScimSecret(created.token);
+      const failures: string[] = [];
+      for (const tok of previous) {
+        try {
+          await api.deleteOrgApiToken(tok.id);
+        } catch (e) {
+          failures.push((e as Error).message);
+        }
+      }
+      if (failures.length) throw new Error(failures.join(' ; '));
       await loadScim();
       flash(t(rotate ? 'sso.scim.tokenRotated' : 'sso.scim.tokenCreated'));
     } catch (e) {
@@ -730,6 +739,7 @@ function ProviderEditor({
   const downloadMetadata = async (slug: string) => {
     try {
       const res = await fetch(samlMetadataUrl(slug), { credentials: 'omit' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const xml = await res.text();
       const blob = new Blob([xml], { type: 'application/xml' });
       const url = URL.createObjectURL(blob);

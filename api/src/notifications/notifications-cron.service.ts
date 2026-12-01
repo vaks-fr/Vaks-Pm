@@ -14,6 +14,7 @@ import { TenantConnectionService } from '../tenancy/tenant-connection.service';
 import { TenantContext } from '../tenancy/tenant-context.service';
 import { TenantUrlService } from '../tenancy/tenant-url.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
+import { tenantDbLikePattern } from '../tenancy/tenant-db-name';
 
 const HOUR_MS = 60 * 60 * 1000;
 const PURGE_BATCH = 5_000;
@@ -78,21 +79,35 @@ export class NotificationsCronService implements OnModuleInit, OnModuleDestroy {
       this.log.debug(`tick skip (lock held: ${lockKey})`);
       return;
     }
+    // Le tick peut dépasser 55 min sur un gros parc : on prolonge le verrou
+    // tant qu'il tourne (sinon une autre instance relance le même tick dans la
+    // même heure → digests en double). Un crash cesse de le prolonger : le
+    // slot se libère toujours tout seul.
+    const keepAlive = setInterval(() => {
+      void (client as unknown as { expire: (k: string, s: number) => Promise<number> })
+        .expire(lockKey, 3300)
+        .catch(() => undefined);
+    }, 10 * 60_000);
+    keepAlive.unref();
 
-    // Multi-tenant : en mode pooled, on itère chaque base tenant dans son
-    // contexte (sinon `this.prisma` ne voit que la base de base et le cron ne
-    // tourne pour AUCUN tenant). En dedicated : la base courante suffit.
-    if (this.tenancy.mode === 'pooled') {
-      for (const slug of await this.tenantSlugs()) {
-        try {
-          const client = this.conn.getClient({ id: slug, slug });
-          await this.tenantCtx.run({ client, slug }, () => this.processAllOrgs());
-        } catch (err) {
-          this.log.warn(`tick tenant=${slug} failed: ${(err as Error).message}`);
+    try {
+      // Multi-tenant : en mode pooled, on itère chaque base tenant dans son
+      // contexte (sinon `this.prisma` ne voit que la base de base et le cron ne
+      // tourne pour AUCUN tenant). En dedicated : la base courante suffit.
+      if (this.tenancy.mode === 'pooled') {
+        for (const slug of await this.tenantSlugs()) {
+          try {
+            const client = this.conn.getClient({ id: slug, slug });
+            await this.tenantCtx.run({ client, slug }, () => this.processAllOrgs());
+          } catch (err) {
+            this.log.warn(`tick tenant=${slug} failed: ${(err as Error).message}`);
+          }
         }
+      } else {
+        await this.processAllOrgs();
       }
-    } else {
-      await this.processAllOrgs();
+    } finally {
+      clearInterval(keepAlive);
     }
   }
 
@@ -106,11 +121,13 @@ export class NotificationsCronService implements OnModuleInit, OnModuleDestroy {
         await this.runApiTokenExpiryReminders(org.id);
         await this.runConnectorSecretExpiryReminders(org.id);
         await this.purgeOldDeliveries(org.id);
-        await this.purgeOldInbox(org.id);
       } catch (err) {
         this.log.warn(`tick org=${org.id} failed: ${(err as Error).message}`);
       }
     }
+    // `purgeInbox` purge toute la base courante (pas de filtre org) : une seule
+    // fois par base, pas une fois par org.
+    await this.purgeOldInbox();
   }
 
   /** Slugs des tenants (mode pooled) : énumère les bases `<db>_<slug>`. */
@@ -126,7 +143,8 @@ export class NotificationsCronService implements OnModuleInit, OnModuleDestroy {
     // `\_` = underscore littéral (sinon `_` est un joker LIKE). Backslash =
     // caractère d'échappement par défaut de LIKE en Postgres.
     const rows = await this.prisma.$queryRawUnsafe<{ datname: string }[]>(
-      `SELECT datname FROM pg_database WHERE datname LIKE '${dbName}\\_%'`,
+      `SELECT datname FROM pg_database WHERE datname LIKE $1`,
+      tenantDbLikePattern(dbName),
     );
     // Le suffixe (avec underscores) re-mappe vers la même base via getClient.
     return rows.map((r) => r.datname.slice(dbName.length + 1)).filter(Boolean);
@@ -171,12 +189,13 @@ export class NotificationsCronService implements OnModuleInit, OnModuleDestroy {
    * très anciennes). Délègue à `NotificationsService.purgeInbox` qui porte les
    * seuils de rétention. Best-effort.
    */
-  private async purgeOldInbox(orgId: string): Promise<void> {
+  private async purgeOldInbox(): Promise<void> {
+    const where = this.tenantCtx.currentSlug() ?? 'default';
     try {
       const n = await this.notifications.purgeInbox();
-      if (n > 0) this.log.log(`inbox purge org=${orgId}: ${n} notification(s) deleted`);
+      if (n > 0) this.log.log(`inbox purge db=${where}: ${n} notification(s) deleted`);
     } catch (err) {
-      this.log.warn(`inbox purge org=${orgId} failed: ${(err as Error).message}`);
+      this.log.warn(`inbox purge db=${where} failed: ${(err as Error).message}`);
     }
   }
 
@@ -208,7 +227,20 @@ export class NotificationsCronService implements OnModuleInit, OnModuleDestroy {
 
     for (const t of remindable) {
       const exp = t.expiresAt ? t.expiresAt.toISOString().slice(0, 10) : '—';
+      // `sent` = mails effectivement partis : si l'envoi échoue avant le premier,
+      // le claim est rendu pour que le tick suivant retente.
+      let claimedHere = false;
+      let sent = 0;
       try {
+        // Rappel « réclamé » AVANT les envois (claim conditionnel) : un échec sur
+        // un destinataire ne fait plus renvoyer le rappel à ceux qui l'ont déjà
+        // reçu au tick suivant, et deux instances ne l'envoient pas en double.
+        const claimed = await this.prisma.apiToken.updateMany({
+          where: { id: t.id, expiryReminderSentAt: null },
+          data: { expiryReminderSentAt: now },
+        });
+        if (claimed.count === 0) continue;
+        claimedHere = true;
         if (t.type === 'USER' && t.userId) {
           const u = await this.prisma.user.findFirst({
             where: { id: t.userId, organizationId: orgId, deletedAt: null, status: 'ACTIVE' },
@@ -227,12 +259,14 @@ export class NotificationsCronService implements OnModuleInit, OnModuleDestroy {
             if (owner) {
               const lang = await this.notifications.resolveRecipientLanguage(orgId, owner.preferredLanguage);
               await this.sendExpiryMail(orgId, owner.email, owner.name, `${t.name} — ${u.name}`, exp, prefs, false, lang);
+              sent++;
             } else {
               this.log.warn(`[api-token] jeton agent « ${t.name} » (org ${orgId}) expire le ${exp} mais aucun owner humain actif à notifier`);
             }
           } else if (u) {
             const lang = await this.notifications.resolveRecipientLanguage(orgId, u.preferredLanguage);
             await this.sendExpiryMail(orgId, u.email, u.name, t.name, exp, prefs, false, lang);
+            sent++;
           }
         } else if (t.type === 'ORG') {
           // Trace dans les logs (exigence) + email à tous les admins globaux.
@@ -244,14 +278,17 @@ export class NotificationsCronService implements OnModuleInit, OnModuleDestroy {
           for (const a of admins) {
             const lang = await this.notifications.resolveRecipientLanguage(orgId, a.preferredLanguage);
             await this.sendExpiryMail(orgId, a.email, a.name, t.name, exp, prefs, true, lang);
+            sent++;
           }
         }
-        await this.prisma.apiToken.update({
-          where: { id: t.id },
-          data: { expiryReminderSentAt: now },
-        });
       } catch (err) {
         this.log.warn(`api-token reminder ${t.id} failed: ${(err as Error).message}`);
+        if (claimedHere && sent === 0) {
+          // Personne n'a été prévenu : on rend le claim, le prochain tick retente.
+          await this.prisma.apiToken
+            .updateMany({ where: { id: t.id, expiryReminderSentAt: now }, data: { expiryReminderSentAt: null } })
+            .catch(() => undefined);
+        }
       }
     }
   }
@@ -492,24 +529,55 @@ export class NotificationsCronService implements OnModuleInit, OnModuleDestroy {
       include: { assignees: true, project: { select: { id: true, name: true } } },
     });
 
-    for (const t of tasks) {
-      // Dédup : déjà envoyé un rappel pour cette tâche au cours du lead time ?
-      const since = new Date(now.getTime() - prefs.dueLeadDays * 24 * HOUR_MS);
-      const already = await this.prisma.emailDelivery.findFirst({
-        where: {
-          organizationId: orgId,
-          template: 'due',
-          subject: { contains: t.title },
-          queuedAt: { gte: since },
-        },
-        select: { id: true },
-      });
-      if (already) continue;
-
-      const dueLabel = t.dueDate ? t.dueDate.toISOString().slice(0, 10) : 'soon';
-      for (const a of t.assignees) {
-        await this.notifications.notifyDue(orgId, a.userId, t.id, dueLabel);
+    // Dédup par clé STABLE (tâche × échéance × destinataire) en Redis, TTL =
+    // lead time + 1 j. L'ancienne dédup « sujet contient le titre » perdait des
+    // rappels (titre sous-chaîne d'un autre), en doublait (titre renommé) et
+    // oubliait l'assigné ajouté après le premier envoi.
+    const ttlSec = (prefs.dueLeadDays + 1) * 24 * 3600;
+    const slug = this.tenantCtx.currentSlug() ?? '_';
+    const redis = (await getEmailQueue().client) as unknown as {
+      set: (k: string, v: string, ex: 'EX', ttl: number, nx: 'NX') => Promise<string | null>;
+      del: (k: string) => Promise<number>;
+    };
+    const redisKey = (key: string) => `vaks:due-reminder:${slug}:${key}`;
+    /** true = premier passage pour cette clé (à envoyer) ; Redis KO → null. */
+    const claim = async (key: string): Promise<boolean | null> => {
+      try {
+        return (await redis.set(redisKey(key), '1', 'EX', ttlSec, 'NX')) === 'OK';
+      } catch {
+        return null;
       }
+    };
+
+    for (const t of tasks) {
+      const dueLabel = t.dueDate ? t.dueDate.toISOString().slice(0, 10) : 'soon';
+      const taskClaim = await claim(`${t.id}:${dueLabel}`);
+      if (taskClaim === null) {
+        // Redis indisponible : repli sur l'ancienne dédup en base (best-effort).
+        const since = new Date(now.getTime() - prefs.dueLeadDays * 24 * HOUR_MS);
+        const already = await this.prisma.emailDelivery.findFirst({
+          where: { organizationId: orgId, template: 'due', subject: { contains: t.title }, queuedAt: { gte: since } },
+          select: { id: true },
+        });
+        if (already) continue;
+      }
+
+      for (const a of t.assignees) {
+        // Assigné déjà prévenu pour cette échéance ? (clé par destinataire)
+        const userKey = `${t.id}:${dueLabel}:${a.userId}`;
+        const userClaim = await claim(userKey);
+        if (userClaim === false) continue;
+        try {
+          await this.notifications.notifyDue(orgId, a.userId, t.id, dueLabel);
+        } catch (err) {
+          // Envoi raté : on rend la clé (le tick suivant retente CET assigné) et
+          // on continue avec les autres au lieu d'abandonner tout le tick.
+          this.log.warn(`due reminder task=${t.id} user=${a.userId} failed: ${(err as Error).message}`);
+          if (userClaim) await redis.del(redisKey(userKey)).catch(() => undefined);
+        }
+      }
+      // Le miroir webhook ne part qu'une fois par tâche × échéance.
+      if (taskClaim === false) continue;
 
       // Miroir webhook du rappel (les canaux Teams reçoivent l'échéance comme
       // les autres alertes d'automatisation — même event, kind `due_soon`).

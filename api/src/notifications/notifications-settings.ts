@@ -108,6 +108,10 @@ function asHourOrNull(v: unknown): number | null {
  * Lit les settings notifications depuis un dump `{key: value}` (sortie de
  * `AdminSettingsService.getAll`). Applique les défauts pour les clés absentes.
  */
+function asHexColor(v: unknown, fallback: string): string {
+  return typeof v === 'string' && /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(v.trim()) ? v.trim() : fallback;
+}
+
 export function readNotificationsSettings(
   raw: Record<string, unknown>,
 ): NotificationsSettings {
@@ -128,7 +132,9 @@ export function readNotificationsSettings(
     fromName: asStr(raw['notif.fromName'], DEFAULT_NOTIFICATIONS_SETTINGS.fromName),
     fromAddress: asStr(raw['notif.fromAddress'], DEFAULT_NOTIFICATIONS_SETTINGS.fromAddress),
     replyTo: asStrOrNull(raw['notif.replyTo']),
-    accentColor: asStr(raw['notif.accentColor'], DEFAULT_NOTIFICATIONS_SETTINGS.accentColor),
+    // Interpolée brute dans des attributs `style="…"` des emails : seule une
+    // couleur hex est acceptée (sinon `"` ou `;` injecteraient du HTML/CSS).
+    accentColor: asHexColor(raw['notif.accentColor'], DEFAULT_NOTIFICATIONS_SETTINGS.accentColor),
     // Fallback chain : `notif.logoUrl` (override email) → `org.logoUrl` (logo
     // global de l'organisation). Si les deux sont vides, les templates
     // rabattent sur le From name affiché en texte (voir shell() côté template).

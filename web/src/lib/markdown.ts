@@ -18,11 +18,16 @@ function escapeHtml(s: string): string {
     .replace(/"/g, '&quot;');
 }
 
-/** N'autorise que les schémas d'URL inoffensifs. Sinon `#` (lien neutralisé). */
+/**
+ * N'autorise que les schémas d'URL inoffensifs. Sinon `#` (lien neutralisé).
+ * L'URL arrive DÉJÀ échappée-HTML (elle sort de `inline()`, qui opère sur du
+ * texte échappé) : la ré-échapper transformait `&amp;` en `&amp;amp;` et
+ * cassait toute query-string (`?a=1&b=2`). `"` est déjà `&quot;` à ce stade.
+ */
 function safeHref(url: string): string {
   const u = url.trim();
   if (/^(https?:|mailto:)/i.test(u) || u.startsWith('/') || u.startsWith('#')) {
-    return escapeHtml(u).replace(/"/g, '%22');
+    return u.replace(/"/g, '%22');
   }
   return '#';
 }

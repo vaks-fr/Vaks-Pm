@@ -2,6 +2,57 @@
 
 User-facing changes, most recent first.
 
+## 2026-12-01-8 — 2026-12-01
+
+### Improvements
+- **AI agents**: the agent editor shows the agent's identification e-mail
+  (read-only, with a Copy button), to identify the agent when assigning it.
+- **Agent directory sync** now reports agents skipped because no owner could be
+  resolved, and says clearly when nothing was imported because the connector
+  has no default owner.
+
+### Security
+- **Project management actions now always respect project access.** Deleting a
+  project, managing its managers, members and teams, and uploading a signed
+  project charter now require access to that specific project, including for
+  Team Managers.
+- **SharePoint and Microsoft 365 integrations** only ever talk to Microsoft
+  Graph, whatever paging links they receive.
+- **Sign-in hardening**: sessions are refused when the request does not belong
+  to a known workspace, a session token issued for one workspace is rejected on
+  another (including on sign-in endpoints), refresh tokens can no longer be
+  reused concurrently, and anonymizing a user (GDPR) also ends their sessions.
+- **Production startup refuses development signing secrets.**
+- Stricter validation of links, file names in downloads (CSV, PDF, Excel),
+  e-mail styling and notification previews.
+- Outbound requests to external services now always time out, and internal
+  IPv6 addresses are fully blocked.
+- **Upgrading is recommended for every installation.**
+
+### Fixes
+- **Timesheet**: typing quickly in a cell, or clearing it and typing again, no
+  longer creates duplicate entries or loses hours; overtime is kept.
+- **Kanban WIP limits** are enforced reliably when several people move cards at
+  the same time.
+- Due-date and API-token expiry reminders are sent once, and a failed e-mail no
+  longer prevents other reminders from going out.
+- Recurring tasks and boards are no longer duplicated under concurrent use.
+- In multi-workspace (SaaS) mode, built-in roles are kept up to date in every
+  workspace.
+- List view groups tasks with other assignees correctly; keyboard shortcuts in
+  dialogs no longer leak to the page behind; date-only fields display on the
+  right day in every time zone.
+- Team reports and KPIs return a clear error on invalid dates.
+- Large CSV imports (over 2 MB) are rejected with a clear message.
+
+### Upgrade notes
+- In production, the API refuses to start if `JWT_ACCESS_SECRET` or
+  `JWT_REFRESH_SECRET` is missing, empty or still holds a development default.
+  Check both secrets before upgrading.
+- Deployment scripts no longer print credentials to the console or logs; they
+  are written to the credential files next to the generated scripts
+  (permissions 0600).
+
 ## 2026-11-29-3 — 2026-11-29
 
 ### Security

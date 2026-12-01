@@ -79,34 +79,40 @@ export class RecurringTasksService {
       weekday: dto.weekday,
       monthDay: dto.monthDay,
     });
-    const existing = await this.prisma.recurringTask.findFirst({
-      where: { organizationId: orgId, templateTaskId: taskId },
-      select: { id: true },
-    });
-    if (existing) {
-      return this.prisma.recurringTask.update({
-        where: { id: existing.id },
+    // Lecture + écriture sérialisées par tâche modèle (verrou advisory de
+    // transaction) : deux upserts concurrents (double clic) ne créent pas deux
+    // récurrences pour la même tâche — il n'y a pas de contrainte unique en base.
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'recurring:' + taskId}))`;
+      const existing = await tx.recurringTask.findFirst({
+        where: { organizationId: orgId, templateTaskId: taskId },
+        select: { id: true },
+      });
+      if (existing) {
+        return tx.recurringTask.update({
+          where: { id: existing.id },
+          data: {
+            frequency: dto.frequency,
+            weekday: dto.weekday ?? null,
+            monthDay: dto.monthDay ?? null,
+            active: dto.active ?? true,
+            nextRunAt: next,
+          },
+        });
+      }
+      return tx.recurringTask.create({
         data: {
+          organizationId: orgId,
+          projectId: task.projectId,
+          templateTaskId: taskId,
           frequency: dto.frequency,
           weekday: dto.weekday ?? null,
           monthDay: dto.monthDay ?? null,
           active: dto.active ?? true,
           nextRunAt: next,
+          createdById: userId,
         },
       });
-    }
-    return this.prisma.recurringTask.create({
-      data: {
-        organizationId: orgId,
-        projectId: task.projectId,
-        templateTaskId: taskId,
-        frequency: dto.frequency,
-        weekday: dto.weekday ?? null,
-        monthDay: dto.monthDay ?? null,
-        active: dto.active ?? true,
-        nextRunAt: next,
-        createdById: userId,
-      },
     });
   }
 
@@ -144,6 +150,9 @@ export class RecurringTasksService {
   async materialize(orgId: string, now: Date): Promise<number> {
     const due = await this.prisma.recurringTask.findMany({
       where: { organizationId: orgId, active: true, nextRunAt: { lte: now } },
+      // Les plus en retard d'abord : sans ordre, au-delà de 50 échues, le lot
+      // traité à chaque tick serait arbitraire.
+      orderBy: { nextRunAt: 'asc' },
       take: 50,
     });
     let created = 0;
@@ -185,7 +194,11 @@ export class RecurringTasksService {
         }
 
         const tasks = this.tasksService();
-        if (!tasks) continue;
+        if (!tasks) {
+          // La récurrence est déjà avancée (claim optimiste) : tracer la perte.
+          this.log.warn(`materialize recurrence=${r.id} skipped: TasksService unavailable`);
+          continue;
+        }
         // Via TasksService : numérotation, board, webhook `task.created` et
         // hooks (dont le skill gap) hérités sans les ré-implémenter.
         // `system: true` → les hooks d'automatisation s'abstiennent (anti-boucle).

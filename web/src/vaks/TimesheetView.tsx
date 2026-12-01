@@ -788,12 +788,20 @@ export function TimesheetView({ monday }: Props) {
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  // Génération des chargements : `fetchSeqRef` = dernier chargement LANCÉ,
+  // `dataSeqRef` = génération des données affichées. Une réponse plus ancienne
+  // que celle affichée est ignorée (réponses hors d'ordre).
+  const fetchSeqRef = useRef(0);
+  const dataSeqRef = useRef(0);
 
   const fetchData = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     setErr(null);
     try {
       const ts = await apiGetTimesheet({ from: weekStart, to: weekEnd });
+      if (seq < dataSeqRef.current) return;
+      dataSeqRef.current = seq;
       setData(ts);
     } catch (e) {
       setErr((e as Error).message);
@@ -955,30 +963,67 @@ export function TimesheetView({ monday }: Props) {
   );
 
   // ---- Mutation cellule ----
+  // Deux saisies rapides sur la même cellule (Entrée puis retape) lisaient le
+  // même snapshot `cellIndex` (sans entrée) et créaient DEUX TimeEntry. Les
+  // sauvegardes d'une cellule sont donc chaînées, et chaque sauvegarde lit l'état
+  // laissé par la précédente : `localEntriesRef` (ids connus après nos propres
+  // écritures) prime sur l'index du dernier rendu (`cellIndexRef`, jamais une
+  // closure périmée). L'overlay d'une cellule n'est oublié que lorsque les
+  // données affichées viennent d'un chargement LANCÉ APRÈS l'écriture (`seq`) —
+  // un rechargement déclenché par une autre cellule, parti avant, ne compte pas.
+  const cellChainRef = useRef(new Map<string, Promise<void>>());
+  const localEntriesRef = useRef(new Map<string, { ids: string[]; seq: number }>());
+  const cellIndexRef = useRef(cellIndex);
+  cellIndexRef.current = cellIndex;
+  useEffect(() => {
+    for (const [key, v] of [...localEntriesRef.current]) {
+      if (dataSeqRef.current > v.seq && !cellChainRef.current.has(key)) localEntriesRef.current.delete(key);
+    }
+  }, [data]);
+  const setLocal = (key: string, ids: string[]) =>
+    localEntriesRef.current.set(key, { ids, seq: fetchSeqRef.current });
+
   const saveCell = useCallback(
-    async (taskId: string, dateIso: string, hours: number) => {
-      if (locked) return;
-      const cell = cellIndex.get(`${taskId}|${dateIso}`);
-      const entryIds = cell?.entryIds ?? [];
-      const minutes = Math.round(hours * 60);
-      try {
-        if (entryIds.length === 0) {
-          if (minutes <= 0) return;
-          await api.createTimeEntry({ taskId, date: dateIso, durationMinutes: minutes });
-        } else if (entryIds.length === 1) {
-          if (minutes <= 0) await api.deleteTimeEntry(entryIds[0]);
-          else await api.updateTimeEntry(entryIds[0], { durationMinutes: minutes });
-        } else {
-          for (const id of entryIds) await api.deleteTimeEntry(id);
-          if (minutes > 0)
-            await api.createTimeEntry({ taskId, date: dateIso, durationMinutes: minutes });
+    (taskId: string, dateIso: string, hours: number): Promise<void> => {
+      if (locked) return Promise.resolve();
+      const key = `${taskId}|${dateIso}`;
+      const run = async () => {
+        const entryIds =
+          localEntriesRef.current.get(key)?.ids ?? cellIndexRef.current.get(key)?.entryIds ?? [];
+        const minutes = Math.round(hours * 60);
+        try {
+          if (entryIds.length === 0) {
+            if (minutes <= 0) return;
+            const entry = await api.createTimeEntry({ taskId, date: dateIso, durationMinutes: minutes });
+            setLocal(key, entry?.id ? [entry.id] : []);
+          } else if (minutes <= 0) {
+            for (const id of entryIds) await api.deleteTimeEntry(id);
+            setLocal(key, []);
+          } else {
+            // Mise à jour EN PLACE de la première entrée (qui porte l'overtime
+            // déclaré, cf. saveOvertime) puis suppression des doublons —
+            // supprimer tout puis recréer perdait les heures supplémentaires.
+            await api.updateTimeEntry(entryIds[0], { durationMinutes: minutes });
+            for (const id of entryIds.slice(1)) await api.deleteTimeEntry(id);
+            setLocal(key, [entryIds[0]]);
+          }
+          setRefreshKey((k) => k + 1);
+        } catch (e) {
+          // État serveur incertain : on oublie l'overlay, le rechargement fait foi.
+          localEntriesRef.current.delete(key);
+          setRefreshKey((k) => k + 1);
+          alert(t('timesheet.error', { message: (e as Error).message }));
         }
-        setRefreshKey((k) => k + 1);
-      } catch (e) {
-        alert(t('timesheet.error', { message: (e as Error).message }));
-      }
+      };
+      const prev = cellChainRef.current.get(key) ?? Promise.resolve();
+      const next = prev.then(run, run);
+      cellChainRef.current.set(key, next);
+      void next.finally(() => {
+        if (cellChainRef.current.get(key) === next) cellChainRef.current.delete(key);
+      });
+      return next;
     },
-    [locked, cellIndex, t],
+    [locked, t],
   );
 
   // ---- Labels ----

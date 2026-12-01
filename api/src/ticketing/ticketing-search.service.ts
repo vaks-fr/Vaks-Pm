@@ -54,7 +54,9 @@ export class TicketingSearchService {
   ): Promise<TicketCandidate[]> {
     if (!source || !q) return [];
 
-    const cacheKey = `${orgId}|${source}|${q}`;
+    // `limit` dans la clé : sinon un appel limit=10 resservait 50 résultats
+    // mis en cache par un limit=50 (et inversement, un 50 n'en recevait que 10).
+    const cacheKey = `${orgId}|${source}|${q}|${limit}`;
     const cached = this.cache.get(cacheKey);
     if (cached && cached.expiresAt > Date.now()) return cached.data;
 
@@ -66,6 +68,11 @@ export class TicketingSearchService {
 
     try {
       const results = await provider.search(ctx, { q, userEmail, limit });
+      if (this.cache.size >= 1000) {
+        const now = Date.now();
+        for (const [k, v] of this.cache) if (v.expiresAt <= now) this.cache.delete(k);
+        if (this.cache.size >= 1000) this.cache.clear();
+      }
       this.cache.set(cacheKey, { data: results, expiresAt: Date.now() + CACHE_TTL_MS });
       this.evictStale();
       return results;

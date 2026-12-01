@@ -16,9 +16,10 @@ export const ANOMALY_UNDERREPORT_RATIO = 0.5;
  *                    type LiteLLM, indistinguables — même secret partagé) ;
  *  - `runtime_log` : mesuré via les logs d'usage du runtime (Claude Code / Agent SDK),
  *                    tokens exacts issus de la réponse API journalisée localement ;
- *  - `estimated`   : estimé via grille tarifaire (Copilot), coût posé explicitement.
+ *  - `estimated`   : estimé via grille tarifaire (Copilot), coût posé explicitement ;
+ *  - `metered`     : compté par le serveur à chaque appel MCP (meter crédits).
  */
-export type RunSource = 'self' | 'gateway' | 'runtime_log' | 'estimated';
+export type RunSource = 'self' | 'gateway' | 'runtime_log' | 'estimated' | 'metered';
 export type RunAnomaly = 'no_tokens' | 'zero_cost' | 'below_reference' | null;
 
 /** Sources dont le montant n'est PAS une déclaration de l'agent : mesuré exact
@@ -27,6 +28,7 @@ export const MEASURED_OR_ESTIMATED: ReadonlySet<string> = new Set([
   'gateway',
   'runtime_log',
   'estimated',
+  'metered',
 ]);
 
 /**

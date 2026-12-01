@@ -503,7 +503,9 @@ export class TeamsProvisioningService {
     if (r.action === 'provision' && r.status !== 'FAILED' && r.teamId) {
       try {
         const sharepoint = this.moduleRef.get(SharePointProvider, { strict: false });
-        void sharepoint.resolveAndGrant(orgId, projectId, r.teamId);
+        void sharepoint.resolveAndGrant(orgId, projectId, r.teamId).catch(() => {
+          /* best-effort : le try/catch ne couvre pas un rejet asynchrone */
+        });
       } catch {
         /* provider indisponible : ignoré */
       }

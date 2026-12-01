@@ -83,6 +83,7 @@
     "due": "Fälligkeit",
     "estimate": "Schätz.",
     "progress": "Fortschritt",
+    "otherAssignees": "Nicht zugewiesen / sonstige",
     "priorityGroup": "Priorität {{priority}}",
     "prio": {
       "urgent": "Dringend",

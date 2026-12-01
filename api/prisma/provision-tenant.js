@@ -30,12 +30,15 @@ function tenantUrl(baseUrl, slug) {
 async function ensureDatabase(url) {
   const u = new URL(url);
   const dbName = u.pathname.replace(/^\//, '');
+  // Nom interpolé dans `CREATE DATABASE` (non paramétrable) : liste blanche stricte.
+  if (!/^[A-Za-z0-9_-]+$/.test(dbName)) throw new Error(`Nom de base invalide : ${dbName}`);
   const adminU = new URL(url);
   adminU.pathname = '/postgres';
   const admin = createPrismaClient(adminU.toString());
   try {
     const rows = await admin.$queryRawUnsafe(
-      `SELECT 1 AS x FROM pg_database WHERE datname = '${dbName}'`,
+      'SELECT 1 AS x FROM pg_database WHERE datname = $1',
+      dbName,
     );
     if (!rows.length) {
       await admin.$executeRawUnsafe(`CREATE DATABASE "${dbName}"`);
@@ -110,14 +113,20 @@ async function ensureDatabase(url) {
     organization: { id: slug, name: slug, slug, timezone: 'Europe/Paris' },
     admin: { email: adminEmail, name: `${slug} Admin`, password: adminPassword },
   };
+  // Contient le mot de passe admin éventuel : lisible par le seul propriétaire,
+  // et supprimé dès que bootstrap-org l'a consommé (succès ou échec).
   const cfgPath = `/tmp/provision-${slug}.json`;
-  fs.writeFileSync(cfgPath, JSON.stringify(cfg));
+  fs.writeFileSync(cfgPath, JSON.stringify(cfg), { mode: 0o600 });
   console.log(`→ bootstrap admin (${adminEmail}) …`);
-  execSync(`node prisma/bootstrap-org.js ${cfgPath}`, {
-    cwd: '/app/api',
-    env: { ...process.env, DATABASE_URL: url },
-    stdio: 'inherit',
-  });
+  try {
+    execSync(`node prisma/bootstrap-org.js ${cfgPath}`, {
+      cwd: '/app/api',
+      env: { ...process.env, DATABASE_URL: url },
+      stdio: 'inherit',
+    });
+  } finally {
+    fs.rmSync(cfgPath, { force: true });
+  }
 
   console.log(JSON.stringify({ ok: true, slug, database, adminEmail }));
 })().catch((e) => { console.error(e); process.exit(1); });

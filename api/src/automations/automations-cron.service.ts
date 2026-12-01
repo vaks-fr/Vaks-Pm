@@ -15,6 +15,7 @@ import { AutomationsHooksService } from './automations-hooks.service';
 // lazy par token, aucun import de valeur RisksModule → AutomationsModule).
 import type { RiskAutoService } from '../risks/risk-auto.service';
 import { LAZY_RISK_AUTO } from '../risks/risk-auto.tokens';
+import { tenantDbLikePattern } from '../tenancy/tenant-db-name';
 
 /** Péremption des risques AUTO sans condition re-déclenchée (§ RiskAutoService.reapStale). */
 const RISK_REAP_STALE_DAYS = 14;
@@ -67,7 +68,7 @@ export class AutomationsCronService implements OnModuleInit, OnModuleDestroy {
     this.timer = setInterval(() => {
       void this.tick();
     }, HOUR_MS);
-    setTimeout(() => void this.tick(), 90_000);
+    setTimeout(() => void this.tick(), 90_000).unref();
     this.log.log('Automations cron armed (1h interval).');
   }
 
@@ -248,7 +249,8 @@ export class AutomationsCronService implements OnModuleInit, OnModuleDestroy {
     }
     // `\_` = underscore littéral (sinon `_` est un joker LIKE).
     const rows = await this.prisma.$queryRawUnsafe<{ datname: string }[]>(
-      `SELECT datname FROM pg_database WHERE datname LIKE '${dbName}\\_%'`,
+      `SELECT datname FROM pg_database WHERE datname LIKE $1`,
+      tenantDbLikePattern(dbName),
     );
     return rows.map((r) => r.datname.slice(dbName.length + 1)).filter(Boolean);
   }

@@ -81,7 +81,7 @@ export class AgentRunsController {
       anomaliesOnly: String(q.anomaliesOnly) === 'true',
       page: 1,
       pageSize: 5000,
-    });
+    }, 5000);
     const rows = r.items.map((i) => [
       i.createdAt,
       i.agentName ?? i.agentId,

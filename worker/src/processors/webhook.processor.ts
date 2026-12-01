@@ -1,7 +1,7 @@
 import { createHmac } from 'crypto';
 import { WebhookJob } from '../queues';
 import { safeFetch } from '../safe-fetch';
-import { internalHeaders } from '../internal-headers';
+import { internalHeaders, internalSignal } from '../internal-headers';
 
 /**
  * Worker BullMQ pour la file `webhook`. POST le payload au receveur externe
@@ -37,13 +37,18 @@ async function fetchWebhookConfig(
   const base = process.env.INTERNAL_API_URL ?? 'http://api:3000';
   const res = await fetch(`${base}/api/v1/internal/webhooks/${id}`, {
     headers: internalHeaders(tenantSlug),
+    signal: internalSignal(),
   });
   if (!res.ok) return null;
   // L'endpoint renvoie `null` (corps vide, HTTP 200) si le webhook est
   // introuvable → `res.json()` jetterait "Unexpected end of JSON input".
   const txt = await res.text();
   if (!txt) return null;
-  return JSON.parse(txt) as WebhookConfig;
+  try {
+    return JSON.parse(txt) as WebhookConfig;
+  } catch {
+    throw new Error('internal API returned a non-JSON webhook config');
+  }
 }
 
 async function reportDelivery(
@@ -67,6 +72,7 @@ async function reportDelivery(
       method: 'PATCH',
       headers,
       body: JSON.stringify(body),
+      signal: internalSignal(),
     });
   } catch {
     /* best-effort observability */

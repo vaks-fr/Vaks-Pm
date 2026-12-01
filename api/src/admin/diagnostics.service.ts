@@ -25,6 +25,7 @@ interface Probe {
  */
 @Injectable()
 export class DiagnosticsService {
+  private static readonly QUEUE_SCAN_MAX = 2000;
   private readonly logger = new Logger(DiagnosticsService.name);
 
   constructor(
@@ -151,11 +152,15 @@ export class DiagnosticsService {
     const out: Record<string, unknown> = {};
     for (const name of ['email', 'webhook', 'audit-syslog']) {
       try {
+        // Files partagées par tout le cluster : on ne relit au plus que les
+        // QUEUE_SCAN_MAX jobs les plus récents par état (coût borné quelle que
+        // soit la profondeur des files des autres tenants).
+        const n = DiagnosticsService.QUEUE_SCAN_MAX;
         const [waitingIds, activeIds, failedIds, delayedIds] = await Promise.all([
-          client.lrange(`bull:${name}:wait`, 0, -1),
-          client.lrange(`bull:${name}:active`, 0, -1),
-          client.zrange(`bull:${name}:failed`, 0, -1),
-          client.zrange(`bull:${name}:delayed`, 0, -1),
+          client.lrange(`bull:${name}:wait`, 0, n - 1),
+          client.lrange(`bull:${name}:active`, 0, n - 1),
+          client.zrange(`bull:${name}:failed`, -n, -1),
+          client.zrange(`bull:${name}:delayed`, 0, n - 1),
         ]);
         const [waiting, active, failed, delayed] = await Promise.all([
           this.countJobsForTenant(client, name, waitingIds, tenant),

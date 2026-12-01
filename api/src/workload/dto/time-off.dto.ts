@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  MaxLength,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
@@ -133,6 +134,7 @@ export class ImportTimeOffsCsvDto {
    *   externalId                    (optionnel, clé d'idempotence)
    */
   @IsString()
+  @MaxLength(2_000_000) // ~2 Mo : au-delà, découper l'import (une requête HTTP = N×3 requêtes SQL)
   csv!: string;
 
   /**

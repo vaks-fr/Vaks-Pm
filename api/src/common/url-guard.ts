@@ -74,7 +74,7 @@ export function ipv4Mapped(ip6: string): string | null {
 export function isPrivateV6(ip: string): boolean {
   const x = stripBrackets(ip.toLowerCase());
   if (x === '::1' || x === '::') return true;
-  if (x.startsWith('fe80')) return true; // link-local
+  if (/^fe[89ab][0-9a-f]:/.test(x)) return true; // link-local fe80::/10 (fe80–febf)
   if (x.startsWith('fc') || x.startsWith('fd')) return true; // ULA fc00::/7
   const mapped = ipv4Mapped(x); // IPv4-mapped (pointée OU hexa)
   if (mapped !== null) return isPrivateV4(mapped);
@@ -174,6 +174,9 @@ export async function assertSafeExternalUrlResolved(
   return u;
 }
 
+/** Timeout par défaut des appels sortants `safeFetch` (ms). */
+export const SAFE_FETCH_TIMEOUT_MS = 30_000;
+
 /**
  * `fetch` durci anti-SSRF : valide+résout la cible avant CHAQUE saut, et suit
  * les redirects **manuellement** en re-validant le `Location` (un 302 vers
@@ -182,13 +185,16 @@ export async function assertSafeExternalUrlResolved(
  */
 export async function safeFetch(
   raw: string,
-  init: RequestInit & { httpsOnly?: boolean; maxRedirects?: number } = {},
+  init: RequestInit & { httpsOnly?: boolean; maxRedirects?: number; timeoutMs?: number } = {},
 ): Promise<Response> {
-  const { httpsOnly, maxRedirects = 3, ...rest } = init;
+  const { httpsOnly, maxRedirects = 3, timeoutMs = SAFE_FETCH_TIMEOUT_MS, ...rest } = init;
+  // Timeout par défaut sur TOUTE la chaîne de redirects (un serveur tiers lent
+  // ne doit pas bloquer une requête API indéfiniment) ; un `signal` fourni prime.
+  const signal = rest.signal ?? AbortSignal.timeout(timeoutMs);
   let url = raw;
   for (let hop = 0; hop <= maxRedirects; hop++) {
     await assertSafeExternalUrlResolved(url, { httpsOnly });
-    const res = await fetch(url, { ...rest, redirect: 'manual' });
+    const res = await fetch(url, { ...rest, signal, redirect: 'manual' });
     if (res.status >= 300 && res.status < 400) {
       const loc = res.headers.get('location');
       if (!loc) return res;

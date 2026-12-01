@@ -425,9 +425,12 @@ export class DependenciesService {
         if (d === 0) queue.push(e.to);
       }
     }
-    // Compléter si cycle (mis aux mêmes positions par défaut).
-    for (const id of nodes.keys()) {
-      if (!order.includes(id)) order.push(id);
+    // Compléter si cycle (mis aux mêmes positions par défaut). Set : O(n), pas O(n²).
+    if (order.length < nodes.size) {
+      const placed = new Set(order);
+      for (const id of nodes.keys()) {
+        if (!placed.has(id)) order.push(id);
+      }
     }
 
     // ---- Forward pass — earlyStart/earlyFinish (en Date, jours ouvrés) ----
