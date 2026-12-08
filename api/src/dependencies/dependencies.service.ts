@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { DependencyType, Prisma, TaskStatus } from '@db';
 import { EVENTS } from '@vaks-pm/shared';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { HolidaysService } from '../holidays/holidays.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsGateway } from '../realtime/events.gateway';
@@ -53,7 +53,7 @@ export class DependenciesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly events: EventsGateway,
-    private readonly adminSettings: AdminSettingsService,
+    private readonly adminSettings: SettingsReaderService,
     private readonly holidays: HolidaysService,
   ) {}
 

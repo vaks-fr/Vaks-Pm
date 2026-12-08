@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { S3Service } from '../storage/s3.service';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { TenantConnectionService } from '../tenancy/tenant-connection.service';
@@ -11,7 +11,7 @@ import { LicenseService } from '../licensing/license.service';
 import { AuditLogService } from './audit-log.service';
 import { toJsonLine } from './audit-export';
 import { getAuditSyslogQueue } from './audit-syslog-queue';
-import { tenantDbLikePattern } from '../tenancy/tenant-db-name';
+import { listTenantSlugs } from '../tenancy/tenant-db-name';
 
 const TICK_MS = 6 * 60 * 60 * 1000; // 6 h
 const BATCH = 5_000;
@@ -38,7 +38,7 @@ export class AuditRetentionCronService implements OnModuleInit, OnModuleDestroy 
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly s3: S3Service,
     private readonly audit: AuditLogService,
     private readonly tenancy: TenancyService,
@@ -301,18 +301,6 @@ export class AuditRetentionCronService implements OnModuleInit, OnModuleDestroy 
 
   /** Slugs des tenants (mode pooled) : énumère les bases `<db>_<slug>`. */
   private async tenantSlugs(): Promise<string[]> {
-    const base = process.env.DATABASE_URL;
-    if (!base) return [];
-    let dbName: string;
-    try {
-      dbName = new URL(base).pathname.replace(/^\//, '') || 'vakspm';
-    } catch {
-      return [];
-    }
-    const rows = await this.prisma.$queryRawUnsafe<{ datname: string }[]>(
-      `SELECT datname FROM pg_database WHERE datname LIKE $1`,
-      tenantDbLikePattern(dbName),
-    );
-    return rows.map((r) => r.datname.slice(dbName.length + 1)).filter(Boolean);
+    return listTenantSlugs(this.prisma, process.env.DATABASE_URL, 'vakspm');
   }
 }

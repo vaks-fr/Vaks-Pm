@@ -4,7 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { TasksService } from '../tasks/tasks.service';
 import { SkillRequestsService } from '../skill-requests/skill-requests.service';
 import { AgentRunsService } from '../agent-runs/agent-runs.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { readAutomationsSettings } from './automations-settings';
 import { readSponsorNotify } from './sponsor-notify';
 import { AutomationActionsService } from './automation-actions.service';
@@ -30,7 +30,7 @@ export class AutomationsHooksService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly actions: AutomationActionsService,
     private readonly recipients: AutomationRecipientsService,
     private readonly tenantUrl: TenantUrlService,

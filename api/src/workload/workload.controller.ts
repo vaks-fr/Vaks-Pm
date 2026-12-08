@@ -23,7 +23,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../rbac/permissions.guard';
 import { ProjectAccessGuard } from '../rbac/project-access.guard';
 import { RbacService } from '../rbac/rbac.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import {
   ProjectAccess,
   fromProjectBody,
@@ -73,7 +73,7 @@ export class WorkloadController {
     private readonly autoplan: AutoplanService,
     private readonly agentsWorkload: AgentsWorkloadService,
     private readonly rbac: RbacService,
-    private readonly adminSettings: AdminSettingsService,
+    private readonly adminSettings: SettingsReaderService,
   ) {}
 
   // -------- Autoplan --------

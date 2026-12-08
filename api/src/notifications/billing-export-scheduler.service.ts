@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { NotificationsService } from './notifications.service';
 import { FinanceService } from '../finance/finance.service';
 import { TenancyService } from '../tenancy/tenancy.service';
@@ -31,7 +31,7 @@ export class BillingExportSchedulerService implements OnModuleInit, OnModuleDest
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly notifications: NotificationsService,
     private readonly finance: FinanceService,
     private readonly tenancy: TenancyService,

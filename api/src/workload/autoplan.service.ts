@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { AutomationsHooksService } from '../automations/automations-hooks.service';
 import { HolidaysService } from '../holidays/holidays.service';
 import { AuditLogService } from '../audit-logs/audit-log.service';
@@ -180,7 +180,7 @@ export interface AutoplanResult {
 export class AutoplanService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly holidays: HolidaysService,
     private readonly capacity: CapacityService,
     private readonly moduleRef: ModuleRef,

@@ -5,7 +5,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PublicApi } from '../rbac/require-permissions.decorator';
 import { AuthUser, CurrentUser } from '../auth/current-user.decorator';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { CacheService } from '../common/cache.service';
 import { OAuthService } from './oauth.service';
 
@@ -48,7 +48,7 @@ const MCP_WRITE_SCOPES = OAuthService.WRITE_SCOPES;
 export class McpContextController {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly cache: CacheService,
   ) {}
 

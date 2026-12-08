@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { SlackClient } from './slack-client';
 
 const TOKEN_KEY = 'slack.provisioning.botToken';
@@ -33,7 +33,7 @@ export class SlackProvisioningService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
   ) {}
 
   private async getConfig(orgId: string): Promise<SlackConfig> {

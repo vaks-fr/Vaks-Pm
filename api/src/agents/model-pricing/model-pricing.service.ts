@@ -8,7 +8,7 @@ import {
   type AgentBillingUnit,
 } from '@vaks-pm/shared';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AdminSettingsService } from '../../admin/admin-settings.service';
+import { SettingsReaderService } from '../../settings/settings-reader.service';
 import { AuditLogService } from '../../audit-logs/audit-log.service';
 import {
   parseLiteLLM,
@@ -68,7 +68,7 @@ export class ModelPricingService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly audit: AuditLogService,
   ) {}
 

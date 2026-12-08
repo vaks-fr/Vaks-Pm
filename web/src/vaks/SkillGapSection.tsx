@@ -7,7 +7,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { api, downloadFile, saveBlob } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { SkillRequestModal } from './TaskDetail';
+import { SkillRequestModal } from './task-detail/modals';
 import type { SkillGapRowDto, BulkImportUserSkillsResult } from '@vaks-pm/shared';
 
 type GapTask = SkillGapRowDto['tasks'][number];

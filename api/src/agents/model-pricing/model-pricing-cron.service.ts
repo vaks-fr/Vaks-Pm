@@ -6,7 +6,7 @@ import { TenantContext } from '../../tenancy/tenant-context.service';
 import { getEmailQueue } from '../../notifications/email-queue';
 import { ModelPricingService } from './model-pricing.service';
 import type { ModelPricingSettings } from './model-pricing';
-import { tenantDbLikePattern } from '../../tenancy/tenant-db-name';
+import { listTenantSlugs } from '../../tenancy/tenant-db-name';
 
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 
@@ -128,18 +128,6 @@ export class ModelPricingCronService implements OnModuleInit, OnModuleDestroy {
 
   /** Slugs des tenants (mode pooled) : énumère les bases `<db>_<slug>`. */
   private async tenantSlugs(): Promise<string[]> {
-    const base = process.env.DATABASE_URL;
-    if (!base) return [];
-    let dbName: string;
-    try {
-      dbName = new URL(base).pathname.replace(/^\//, '') || 'vakspm';
-    } catch {
-      return [];
-    }
-    const rows = await this.prisma.$queryRawUnsafe<{ datname: string }[]>(
-      `SELECT datname FROM pg_database WHERE datname LIKE $1`,
-      tenantDbLikePattern(dbName),
-    );
-    return rows.map((r) => r.datname.slice(dbName.length + 1)).filter(Boolean);
+    return listTenantSlugs(this.prisma, process.env.DATABASE_URL, 'vakspm');
   }
 }

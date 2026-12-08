@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import * as argon2 from 'argon2';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { isCommonPassword } from './common-passwords';
 
 export type ComplexityLevel = 'Low' | 'Medium' | 'High';
@@ -38,7 +38,7 @@ export class PasswordPolicyService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
   ) {}
 
   async resolve(orgId: string): Promise<ResolvedPolicy> {

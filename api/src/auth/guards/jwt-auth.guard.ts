@@ -5,7 +5,7 @@ import type { Request } from 'express';
 import { ApiTokensService } from '../../api-tokens/api-tokens.service';
 import { PUBLIC_API_KEY } from '../../rbac/require-permissions.decorator';
 import { SEAT_EXEMPT_KEY } from '../seat-exempt.decorator';
-import { extractBearer, isApiToken } from '../bearer.util';
+import { extractBearer, isApiToken } from '../../common/bearer.util';
 
 /**
  * Authentification : soit un JWT (session utilisateur, via passport-jwt), soit

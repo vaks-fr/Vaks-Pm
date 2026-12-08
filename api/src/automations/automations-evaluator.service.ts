@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { PrismaService } from '../prisma/prisma.service';
 import { TasksService } from '../tasks/tasks.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { CapacityService } from '../workload/capacity.service';
 import { FinanceService } from '../finance/finance.service';
 import { TenantUrlService } from '../tenancy/tenant-url.service';
@@ -71,7 +71,7 @@ export class AutomationsEvaluatorService {
     private readonly prisma: PrismaService,
     private readonly actions: AutomationActionsService,
     private readonly recipients: AutomationRecipientsService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly capacity: CapacityService,
     private readonly finance: FinanceService,
     private readonly tenantUrl: TenantUrlService,

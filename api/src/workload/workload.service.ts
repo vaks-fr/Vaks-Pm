@@ -8,7 +8,7 @@ import { ModuleRef } from '@nestjs/core';
 import { Prisma, TimeOffType, WorkSchedule } from '@db';
 import { AutomationsHooksService } from '../automations/automations-hooks.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { HolidaysService } from '../holidays/holidays.service';
 import { ProjectAccessService } from '../rbac/project-access.service';
 import { CacheService } from '../common/cache.service';
@@ -63,7 +63,7 @@ export interface AutoSplitAlternatives {
 export class WorkloadService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly holidays: HolidaysService,
     private readonly access: ProjectAccessService,
     private readonly capacity: CapacityService,

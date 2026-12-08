@@ -11,15 +11,18 @@ export function tenantDbLikePattern(dbName: string): string {
 /**
  * Slugs des bases tenant `<db>_<slug>` du cluster (mode pooled), énumérées via
  * `pg_database` (cluster-wide, lisible depuis n'importe quelle connexion).
+ * `fallbackDbName` : base supposée quand l'URL n'en nomme aucune (les crons
+ * utilisent `vakspm`, le nom par défaut du déploiement).
  */
 export async function listTenantSlugs(
   prisma: { $queryRawUnsafe<T = unknown>(query: string, ...values: unknown[]): Promise<T> },
   databaseUrl: string | undefined = process.env.DATABASE_URL,
+  fallbackDbName?: string,
 ): Promise<string[]> {
   if (!databaseUrl) return [];
   let dbName: string;
   try {
-    dbName = new URL(databaseUrl).pathname.replace(/^\//, '');
+    dbName = new URL(databaseUrl).pathname.replace(/^\//, '') || fallbackDbName || '';
   } catch {
     return [];
   }

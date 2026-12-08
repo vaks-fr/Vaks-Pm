@@ -5,7 +5,7 @@ import { KEY_PROVIDER, KeyProvider } from '../common/crypto/key-provider';
 import { AuditLogService } from '../audit-logs/audit-log.service';
 import { AUDIT_ACTIONS } from '../audit-logs/audit-actions';
 import { ENCRYPTED_SECRET_COLUMNS } from '../common/crypto/encrypted-columns';
-import { SECRET_SETTINGS } from './admin-settings.service';
+import { SECRET_SETTINGS } from '../settings/secret-settings';
 
 type Actor = { id?: string; email?: string };
 

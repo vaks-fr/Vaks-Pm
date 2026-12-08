@@ -5,6 +5,7 @@ import { PermissionsGuard } from '../rbac/permissions.guard';
 import { RequirePermissions } from '../rbac/require-permissions.decorator';
 import { CurrentUser, AuthUser } from '../auth/current-user.decorator';
 import { AdminSettingsService } from './admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { SkipAudit } from '../audit-logs/audited.decorator';
 import { PolicyEngineService } from '../agents/policy-engine.service';
 
@@ -33,6 +34,7 @@ const POLICY_CACHE_KEYS = [
 export class AdminSettingsController {
   constructor(
     private readonly svc: AdminSettingsService,
+    private readonly reader: SettingsReaderService,
     @Inject(forwardRef(() => PolicyEngineService))
     private readonly policies: PolicyEngineService,
   ) {}
@@ -58,18 +60,18 @@ export class AdminSettingsController {
       autoplanConcentration,
       logoUrl,
     ] = await Promise.all([
-      this.svc.getDefaultLocale(user.orgId),
-      this.svc.getDefaultLanguage(user.orgId),
-      this.svc.getEnabledLanguages(user.orgId),
-      this.svc.getWeekStart(user.orgId),
-      this.svc.getHoursPerDay(user.orgId),
-      this.svc.getSkillsMaxLevel(user.orgId),
-      this.svc.getSkillsSelfEditEnabled(user.orgId),
-      this.svc.getSkillsLevelScale(user.orgId),
-      this.svc.getSkillsLevelInputMode(user.orgId),
-      this.svc.getFiscalYearStartMonth(user.orgId),
-      this.svc.getAutoplanConcentration(user.orgId),
-      this.svc.getOrgLogoUrl(user.orgId),
+      this.reader.getDefaultLocale(user.orgId),
+      this.reader.getDefaultLanguage(user.orgId),
+      this.reader.getEnabledLanguages(user.orgId),
+      this.reader.getWeekStart(user.orgId),
+      this.reader.getHoursPerDay(user.orgId),
+      this.reader.getSkillsMaxLevel(user.orgId),
+      this.reader.getSkillsSelfEditEnabled(user.orgId),
+      this.reader.getSkillsLevelScale(user.orgId),
+      this.reader.getSkillsLevelInputMode(user.orgId),
+      this.reader.getFiscalYearStartMonth(user.orgId),
+      this.reader.getAutoplanConcentration(user.orgId),
+      this.reader.getOrgLogoUrl(user.orgId),
     ]);
     return {
       locale,

@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma, TaskStatus } from '@db';
 import { billingUnitForProvider } from '@vaks-pm/shared';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { WorkloadService } from '../workload/workload.service';
 import { ProjectAccessService } from '../rbac/project-access.service';
 import { BillingExportDto } from './dto/billing-export.dto';
@@ -219,7 +219,7 @@ function serializeBucket(b: BudgetBucket) {
 export class FinanceService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly workload: WorkloadService,
     private readonly access: ProjectAccessService,
   ) {}

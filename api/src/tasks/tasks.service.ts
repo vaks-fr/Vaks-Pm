@@ -19,7 +19,7 @@ import { AgentNudgeService } from '../agents/agent-nudge.service';
 import { SkillsService } from '../skills/skills.service';
 import { AuditLogService } from '../audit-logs/audit-log.service';
 import { auditDiff } from '../audit-logs/audit-sanitize';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { TaskTransitionService } from './task-transition.service';
 import { PolicyEngineService } from '../agents/policy-engine.service';
 import { AgentBudgetService } from '../agents/agent-budget.service';
@@ -131,7 +131,7 @@ export class TasksService {
     private readonly skills: SkillsService,
     private readonly audit: AuditLogService,
     private readonly transitions: TaskTransitionService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly policies: PolicyEngineService,
     private readonly budgets: AgentBudgetService,
     private readonly subtreeVerification: SubtreeVerificationService,

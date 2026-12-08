@@ -7,7 +7,7 @@ import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../tenancy/tenant-context.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { AuditLogService } from '../audit-logs/audit-log.service';
 import { AUDIT_ACTIONS } from '../audit-logs/audit-actions';
 import { getEmailQueue } from '../notifications/email-queue';
@@ -130,7 +130,7 @@ export class AgentNudgeService {
     private readonly tenantCtx: TenantContext,
     private readonly webhooks: WebhooksService,
     private readonly config: ConfigService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly audit: AuditLogService,
     private readonly budgets: AgentBudgetService,
     private readonly policies: PolicyEngineService,

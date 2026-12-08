@@ -9,7 +9,7 @@ import { randomBytes } from 'crypto';
 import { isBlockedHost as isBlockedHostShared } from '../common/url-guard';
 import { isIP, BlockList } from 'node:net';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { TenantContext } from '../tenancy/tenant-context.service';
 import { getWebhookQueue } from './webhook-queue';
 import { AuditLogService } from '../audit-logs/audit-log.service';
@@ -129,7 +129,7 @@ export class WebhooksService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tenantCtx: TenantContext,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly audit: AuditLogService,
   ) {}
 

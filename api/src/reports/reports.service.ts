@@ -6,7 +6,7 @@ import { ProjectAccessService } from '../rbac/project-access.service';
 import { CapacityService } from '../workload/capacity.service';
 import { WorkloadService } from '../workload/workload.service';
 import { FinanceService } from '../finance/finance.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { CacheService } from '../common/cache.service';
 import { S3Service } from '../storage/s3.service';
 import { blankStatusCounts } from '../common/task-status.util';
@@ -21,7 +21,7 @@ export class ReportsService {
     private readonly capacity: CapacityService,
     private readonly workload: WorkloadService,
     private readonly finance: FinanceService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly cache: CacheService,
     private readonly s3: S3Service,
   ) {}

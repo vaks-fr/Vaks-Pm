@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { EmailDelivery, EmailDeliveryStatus } from '@db';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { S3Service } from '../storage/s3.service';
 import { TenantContext } from '../tenancy/tenant-context.service';
 import { TenantUrlService } from '../tenancy/tenant-url.service';
@@ -127,7 +127,7 @@ export class NotificationsService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly s3: S3Service,
     private readonly tenant: TenantContext,
     private readonly tenantUrl: TenantUrlService,

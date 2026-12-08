@@ -1,5 +1,5 @@
 import { ConflictException, Injectable, Logger } from '@nestjs/common';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { AuditLogService } from '../audit-logs/audit-log.service';
 import { AUDIT_ACTIONS } from '../audit-logs/audit-actions';
 import { evaluateTransition, TransitionActor, TransitionVerdict } from './task-transitions';
@@ -25,7 +25,7 @@ export class TaskTransitionService {
   private readonly CACHE_TTL_MS = 30_000;
 
   constructor(
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly audit: AuditLogService,
   ) {}
 

@@ -1,6 +1,6 @@
 import { Body, Controller, Post, UseGuards } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { InternalTokenGuard } from '../notifications/internal-token.guard';
+import { InternalTokenGuard } from '../common/guards/internal-token.guard';
 import { SkipAudit } from './audited.decorator';
 
 /**

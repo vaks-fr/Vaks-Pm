@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Request } from 'express';
-import { constantTimeEqual } from '../common/constant-time-eq.util';
+import { constantTimeEqual } from '../constant-time-eq.util';
 
 /**
  * Guard pour les endpoints internes appelés par le worker BullMQ. Valide un

@@ -187,7 +187,7 @@ services:
       S3_PORT: "3900"
       # ID de clé d'accès Garage (login, PAS un secret — le secret vit dans le
       # Swarm secret `s3_secret_key`). Substituable via env, défaut = valeur actuelle.
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-GKc93ae5b3a492f39f7c1b778d}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?S3_ACCESS_KEY requis (cle Garage creee par le bootstrap)}
       S3_REGION: garage
       # Isolation S3 par tenant : chaque clé d'objet est préfixée par le slug du
       # tenant (`<slug>/<clé>`). Read-fallback ON tant que S3_TENANT_PREFIX_STRICT
@@ -268,7 +268,7 @@ services:
       S3_PORT: "3900"
       # ID de clé d'accès Garage (login, PAS un secret — le secret vit dans le
       # Swarm secret `s3_secret_key`). Substituable via env, défaut = valeur actuelle.
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-GKc93ae5b3a492f39f7c1b778d}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?S3_ACCESS_KEY requis (cle Garage creee par le bootstrap)}
       S3_REGION: garage
       # Cohérence avec `api` (le control-plane ne sert pas de route S3, mais on
       # garde le flag identique en cas d'évolution du routage).

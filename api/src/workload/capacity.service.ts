@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { WorkSchedule } from '@db';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { HolidaysService } from '../holidays/holidays.service';
 import { dateIso, excessLoggedHours, startOfUtcDay, weekdayMonFirst } from './scheduling';
 
@@ -79,7 +79,7 @@ export function scheduleHoursFor(s: HasDayHours | undefined, d: Date): number {
 export class CapacityService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly holidays: HolidaysService,
   ) {}
 

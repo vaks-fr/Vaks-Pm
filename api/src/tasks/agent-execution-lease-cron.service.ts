@@ -6,7 +6,7 @@ import { AUDIT_ACTIONS } from '../audit-logs/audit-actions';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { TenantConnectionService } from '../tenancy/tenant-connection.service';
 import { TenantContext } from '../tenancy/tenant-context.service';
-import { tenantDbLikePattern } from '../tenancy/tenant-db-name';
+import { listTenantSlugs } from '../tenancy/tenant-db-name';
 
 const TICK_MS = 5 * 60 * 1000; // 5 min
 /** Garde-fou : on ne traite qu'un lot par tick (un incident massif ne doit pas
@@ -170,18 +170,6 @@ export class AgentExecutionLeaseCronService implements OnModuleInit, OnModuleDes
   }
 
   private async tenantSlugs(): Promise<string[]> {
-    const base = process.env.DATABASE_URL;
-    if (!base) return [];
-    let dbName: string;
-    try {
-      dbName = new URL(base).pathname.replace(/^\//, '') || 'vakspm';
-    } catch {
-      return [];
-    }
-    const rows = await this.prisma.$queryRawUnsafe<{ datname: string }[]>(
-      `SELECT datname FROM pg_database WHERE datname LIKE $1`,
-      tenantDbLikePattern(dbName),
-    );
-    return rows.map((r) => r.datname.slice(dbName.length + 1)).filter(Boolean);
+    return listTenantSlugs(this.prisma, process.env.DATABASE_URL, 'vakspm');
   }
 }

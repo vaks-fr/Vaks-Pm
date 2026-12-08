@@ -4,7 +4,7 @@ import { TenancyService } from '../tenancy/tenancy.service';
 import { TenantConnectionService } from '../tenancy/tenant-connection.service';
 import { TenantContext } from '../tenancy/tenant-context.service';
 import { CiWebhooksService } from './ci-webhooks.service';
-import { tenantDbLikePattern } from '../tenancy/tenant-db-name';
+import { listTenantSlugs } from '../tenancy/tenant-db-name';
 
 const TICK_MS = 6 * 60 * 60 * 1000; // 6 h
 
@@ -65,18 +65,6 @@ export class CiWebhooksCronService implements OnModuleInit, OnModuleDestroy {
 
   /** Slugs des tenants (mode pooled) : énumère les bases `<db>_<slug>`. */
   private async tenantSlugs(): Promise<string[]> {
-    const base = process.env.DATABASE_URL;
-    if (!base) return [];
-    let dbName: string;
-    try {
-      dbName = new URL(base).pathname.replace(/^\//, '') || 'vakspm';
-    } catch {
-      return [];
-    }
-    const rows = await this.prisma.$queryRawUnsafe<{ datname: string }[]>(
-      `SELECT datname FROM pg_database WHERE datname LIKE $1`,
-      tenantDbLikePattern(dbName),
-    );
-    return rows.map((r) => r.datname.slice(dbName.length + 1)).filter(Boolean);
+    return listTenantSlugs(this.prisma, process.env.DATABASE_URL, 'vakspm');
   }
 }

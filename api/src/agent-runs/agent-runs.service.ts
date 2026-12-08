@@ -7,7 +7,7 @@ import { AgentBudgetService } from '../agents/agent-budget.service';
 import { PolicyEngineService } from '../agents/policy-engine.service';
 import { AuditLogService } from '../audit-logs/audit-log.service';
 import { AUDIT_ACTIONS } from '../audit-logs/audit-actions';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import {
   billingUnitForProvider,
   estimateCopilotCredits,
@@ -66,7 +66,7 @@ export class AgentRunsService {
     private readonly policies: PolicyEngineService,
     private readonly audit: AuditLogService,
     private readonly moduleRef: ModuleRef,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly projectAccess: ProjectAccessService,
   ) {}
 

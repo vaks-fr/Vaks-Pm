@@ -7,7 +7,7 @@ import {
   evaluateAgentPolicies,
   normalizeAgentPolicies,
 } from '@vaks-pm/shared';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { DEFAULT_EXECUTION_LEASE_MINUTES, resolveLeaseMinutes } from './agent-budget';
 
 /**
@@ -42,7 +42,7 @@ export class PolicyEngineService {
   private readonly CACHE_TTL_MS = 30_000;
   private readonly DEFAULT_BACKPRESSURE_MAX = 5;
 
-  constructor(private readonly settings: AdminSettingsService) {}
+  constructor(private readonly settings: SettingsReaderService) {}
 
   private async load(orgId: string): Promise<{
     rules: AgentPolicyRule[];

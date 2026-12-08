@@ -27,6 +27,7 @@ import { TeamsModule } from './teams/teams.module';
 import { HealthModule } from './health/health.module';
 import { MetricsModule } from './metrics/metrics.module';
 import { AdminModule } from './admin/admin.module';
+import { SettingsModule } from './settings/settings.module';
 import { ClientsModule } from './clients/clients.module';
 import { StorageModule } from './storage/storage.module';
 import { AttachmentsModule } from './attachments/attachments.module';
@@ -136,6 +137,7 @@ import { APP_GUARD, DiscoveryModule } from '@nestjs/core';
     HealthModule,
     MetricsModule,
     AdminModule,
+    SettingsModule,
     ClientsModule,
     AttachmentsModule,
     HolidaysModule,

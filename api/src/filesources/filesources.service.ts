@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { LicenseService } from '../licensing/license.service';
 import { CacheService } from '../common/cache.service';
 import { FileSourceProviderRegistry } from './file-source-provider.registry';
@@ -44,7 +44,7 @@ type ProjectRow = {
 export class FileSourcesService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly licenses: LicenseService,
     private readonly cache: CacheService,
     private readonly registry: FileSourceProviderRegistry,

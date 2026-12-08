@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Prisma } from '@db';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ProjectAccessService } from '../rbac/project-access.service';
 import { CapacityService } from '../workload/capacity.service';
@@ -39,7 +39,7 @@ export interface CallerCtx {
 export class SkillsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly notifications: NotificationsService,
     private readonly access: ProjectAccessService,
     private readonly capacity: CapacityService,

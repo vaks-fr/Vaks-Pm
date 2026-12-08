@@ -1,5 +1,5 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 
 /**
  * Porte d'accès finance pour les **jetons d'API / IA** (phase 11).
@@ -14,7 +14,7 @@ import { AdminSettingsService } from '../admin/admin-settings.service';
  */
 @Injectable()
 export class FinanceApiGateGuard implements CanActivate {
-  constructor(private readonly settings: AdminSettingsService) {}
+  constructor(private readonly settings: SettingsReaderService) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest();

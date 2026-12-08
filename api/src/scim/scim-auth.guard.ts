@@ -1,7 +1,7 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import type { Request } from 'express';
 import { ApiTokensService } from '../api-tokens/api-tokens.service';
-import { extractBearer, isApiToken } from '../auth/bearer.util';
+import { extractBearer, isApiToken } from '../common/bearer.util';
 
 /**
  * Authentifie la surface SCIM par **clé organisation** (`Authorization: Bearer

@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { TaskStatus } from '@db';
 import { PrismaService } from '../prisma/prisma.service';
 import { HolidaysService } from '../holidays/holidays.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { TimesheetQueryDto } from './dto/timesheet.dto';
 import { dateIso, startOfUtcDay, weekdayMonFirst } from '../workload/scheduling';
 
@@ -24,7 +24,7 @@ export class TimesheetService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly holidays: HolidaysService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
   ) {}
 
   /**

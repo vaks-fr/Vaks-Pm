@@ -1,8 +1,8 @@
 import { Body, Controller, Get, Param, Patch, Query, UseGuards } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { readNotificationsSettings, readSmtpSettings } from './notifications-settings';
-import { InternalTokenGuard } from './internal-token.guard';
+import { InternalTokenGuard } from '../common/guards/internal-token.guard';
 
 /**
  * Endpoints internes pour le worker BullMQ. Pas de JWT user — auth via header
@@ -17,7 +17,7 @@ import { InternalTokenGuard } from './internal-token.guard';
 export class NotificationsInternalController {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
   ) {}
 
   /**

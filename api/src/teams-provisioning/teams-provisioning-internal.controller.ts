@@ -1,6 +1,6 @@
 import { Body, Controller, Get, NotFoundException, Param, Patch, Query, UseGuards } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { InternalTokenGuard } from '../notifications/internal-token.guard';
+import { InternalTokenGuard } from '../common/guards/internal-token.guard';
 import { TeamsProvisioningService, ProvisionResult } from './teams-provisioning.service';
 
 /**

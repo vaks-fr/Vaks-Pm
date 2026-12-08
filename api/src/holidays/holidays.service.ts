@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -30,6 +31,7 @@ export class HolidaysService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: AdminSettingsService,
+    private readonly reader: SettingsReaderService,
   ) {}
 
   private cache = new Map<string, Map<string, string>>();
@@ -45,7 +47,7 @@ export class HolidaysService {
 
   /** Récupère le pays par défaut de l'organisation (ou 'FR' faute de config). */
   async getDefaultCountry(orgId: string): Promise<string> {
-    const all = await this.settings.getAll(orgId);
+    const all = await this.reader.getAll(orgId);
     const v = all['holidays.defaultCountry'];
     if (typeof v === 'string' && /^[A-Z]{2}$/i.test(v)) {
       return v.toUpperCase();

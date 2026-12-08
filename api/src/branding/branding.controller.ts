@@ -21,6 +21,7 @@ import { RequirePermissions } from '../rbac/require-permissions.decorator';
 import { CurrentUser, AuthUser } from '../auth/current-user.decorator';
 import { S3Service } from '../storage/s3.service';
 import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantUrlService } from '../tenancy/tenant-url.service';
 
@@ -52,6 +53,7 @@ export class BrandingController {
   constructor(
     private readonly s3: S3Service,
     private readonly settings: AdminSettingsService,
+    private readonly reader: SettingsReaderService,
     private readonly prisma: PrismaService,
     private readonly tenantUrl: TenantUrlService,
   ) {}
@@ -104,7 +106,7 @@ export class BrandingController {
   @RequirePermissions('org:manage')
   @Delete('admin/branding/org-logo')
   async removeOrgLogo(@CurrentUser() user: AuthUser) {
-    const all = await this.settings.getAll(user.orgId);
+    const all = await this.reader.getAll(user.orgId);
     const key = typeof all['org.logoKey'] === 'string' ? (all['org.logoKey'] as string) : null;
     if (key) {
       try {
@@ -137,7 +139,7 @@ export class BrandingController {
   async getOrgLogo(@Res() res: Response) {
     const orgId = await this.firstOrgId();
     if (!orgId) throw new NotFoundException();
-    const all = await this.settings.getAll(orgId);
+    const all = await this.reader.getAll(orgId);
     const key = typeof all['org.logoKey'] === 'string' ? (all['org.logoKey'] as string) : null;
     const mime = typeof all['org.logoMime'] === 'string' ? (all['org.logoMime'] as string) : 'image/png';
     if (!key) throw new NotFoundException();
@@ -171,7 +173,7 @@ export class BrandingController {
   async getPublicOrg(): Promise<{ name: string; logoUrl: string }> {
     const orgId = await this.firstOrgId();
     if (!orgId) throw new NotFoundException();
-    const all = await this.settings.getAll(orgId);
+    const all = await this.reader.getAll(orgId);
     // Logo custom (chaîne vide si non configuré → l'UI de login retombe sur le
     // BrandMark Vaks). Public pour être lisible avant authentification.
     const logoUrl =

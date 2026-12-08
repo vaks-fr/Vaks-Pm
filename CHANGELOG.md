@@ -2,6 +2,26 @@
 
 User-facing changes, most recent first.
 
+## 2026-12-08-5 — 2026-12-08
+
+### Fixes
+- **Task panel**: pressing Escape while a preview or a confirmation dialog is
+  open on top of a task now closes only that dialog, not the whole task panel.
+- Background validation of AI agent deliverables is more reliable when the API
+  runs on several replicas.
+
+### Security
+- The administration panel no longer sends back some secret configuration
+  values once they are saved.
+- **Deployment configuration is stricter**: the Swarm stack now refuses to
+  start without an explicit storage access key, instead of falling back to a
+  default.
+- Dependencies updated; no known vulnerability in the published dependency
+  tree.
+
+### Other
+- New `SECURITY.md` describing how to report a vulnerability privately.
+
 ## 2026-12-01-8 — 2026-12-01
 
 ### Improvements

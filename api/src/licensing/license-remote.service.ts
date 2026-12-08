@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/commo
 import { PrismaService } from '../prisma/prisma.service';
 import { LicenseService, type EvaluatedLicense } from './license.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { readNotificationsSettings } from '../notifications/notifications-settings';
 import type { Lang } from '../notifications/email-templates';
 
@@ -46,7 +46,7 @@ export class LicenseRemoteService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly licenses: LicenseService,
     private readonly notifications: NotificationsService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
   ) {}
 
   onModuleInit() {

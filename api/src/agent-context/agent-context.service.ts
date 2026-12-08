@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { FileSourcesService } from '../filesources/filesources.service';
 import {
   composeAgentBrief,
@@ -72,7 +72,7 @@ export interface AgentContextPack {
 export class AgentContextService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly moduleRef: ModuleRef,
   ) {}
 

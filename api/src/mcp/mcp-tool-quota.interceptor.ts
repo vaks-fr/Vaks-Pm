@@ -7,11 +7,11 @@ import {
   NestInterceptor,
 } from '@nestjs/common';
 import { createHash } from 'crypto';
-import { extractBearer } from '../auth/bearer.util';
+import { extractBearer } from '../common/bearer.util';
 import type { Request, Response } from 'express';
 import { Observable } from 'rxjs';
 import { ModuleRef } from '@nestjs/core';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { CacheService } from '../common/cache.service';
 import { McpToolUsageService, MCP_USAGE_WINDOW_SEC } from './mcp-tool-usage.service';
 // Type-only (erased à la compilation) + token string : aucun import de VALEUR
@@ -45,7 +45,7 @@ const MCP_TOOL_HEADER = 'x-vaks-mcp-tool';
 @Injectable()
 export class McpToolQuotaInterceptor implements NestInterceptor {
   constructor(
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly usage: McpToolUsageService,
     private readonly cache: CacheService,
     private readonly moduleRef: ModuleRef,

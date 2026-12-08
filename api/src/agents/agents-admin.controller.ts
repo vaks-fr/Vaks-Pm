@@ -26,6 +26,7 @@ import { ModelPricingService } from './model-pricing/model-pricing.service';
 import { ModelPricingCronService } from './model-pricing/model-pricing-cron.service';
 import { AgentConnectorsService } from './agent-connectors.service';
 import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { ApiTokensService } from '../api-tokens/api-tokens.service';
 import { normalizeAgentBrief } from './context/agent-brief';
 import { pickExcLang, translateExc } from '../common/i18n/exception-i18n';
@@ -163,6 +164,7 @@ export class AgentsAdminController {
   constructor(
     private readonly agents: AgentsService,
     private readonly settings: AdminSettingsService,
+    private readonly reader: SettingsReaderService,
     private readonly tokens: ApiTokensService,
     private readonly policies: PolicyEngineService,
     private readonly modelPricing: ModelPricingService,
@@ -222,7 +224,7 @@ export class AgentsAdminController {
   @Get('policies')
   @RequirePermissions('agent:manage')
   async getPolicies(@CurrentUser() user: AuthUser) {
-    return pickAgentPolicies(await this.settings.getAll(user.orgId));
+    return pickAgentPolicies(await this.reader.getAll(user.orgId));
   }
 
   @Put('policies')
@@ -244,7 +246,7 @@ export class AgentsAdminController {
     // ça, un claim/auto-close survenant juste après ce PUT continuait de lire
     // les ANCIENNES policies jusqu'à expiration naturelle du TTL.
     this.policies.invalidate(user.orgId);
-    return pickAgentPolicies(await this.settings.getAll(user.orgId));
+    return pickAgentPolicies(await this.reader.getAll(user.orgId));
   }
 
   /** Catalogue des capabilities assignables (l'UI affiche les permissions mappées). */
@@ -264,7 +266,7 @@ export class AgentsAdminController {
     const [entries, all] = await Promise.all([
       // Liste PROPOSÉE : rétention 4 ans (les modèles trop vieux sortent du picker).
       this.modelPricing.mergedCatalog(user.orgId, true),
-      this.settings.getAll(user.orgId),
+      this.reader.getAll(user.orgId),
     ]);
     return {
       entries,

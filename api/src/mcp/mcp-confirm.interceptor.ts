@@ -6,10 +6,10 @@ import {
   NestInterceptor,
 } from '@nestjs/common';
 import { createHash } from 'crypto';
-import { extractBearer } from '../auth/bearer.util';
+import { extractBearer } from '../common/bearer.util';
 import type { Request } from 'express';
 import { Observable } from 'rxjs';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { AuditLogService } from '../audit-logs/audit-log.service';
 import { McpConfirmStore, CONFIRM_TTL_SEC } from './mcp-confirm.store';
 import { argsHash, requiresConfirmation, type ConfirmPolicy } from './mcp-confirm-scope';
@@ -55,7 +55,7 @@ interface McpUser {
 @Injectable()
 export class McpConfirmInterceptor implements NestInterceptor {
   constructor(
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly store: McpConfirmStore,
     private readonly audit: AuditLogService,
   ) {}

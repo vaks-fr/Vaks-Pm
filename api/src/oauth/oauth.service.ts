@@ -9,7 +9,7 @@ import { createHash, randomBytes } from 'crypto';
 import { Permission } from '@vaks-pm/shared';
 import { ApiTokensService } from '../api-tokens/api-tokens.service';
 import { TenantContext } from '../tenancy/tenant-context.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { LicenseService } from '../licensing/license.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { OAuthStoreService } from './oauth-store.service';
@@ -96,7 +96,7 @@ export class OAuthService {
     private readonly store: OAuthStoreService,
     private readonly apiTokens: ApiTokensService,
     private readonly tenantCtx: TenantContext,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly licenses: LicenseService,
     private readonly prisma: PrismaService,
     private readonly federation: AgentFederationService,

@@ -22,7 +22,7 @@ import {
   shouldCaptureRead,
   type AuditReadMode,
 } from './audit-derive';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 
 /** Préfixes de routes jamais capturés par la couverture générique. */
 const EXCLUDED_PREFIXES = [
@@ -113,7 +113,7 @@ export class AuditLogInterceptor implements NestInterceptor {
   constructor(
     private readonly audit: AuditLogService,
     private readonly reflector: Reflector,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
   ) {}
 
   /**

@@ -10,7 +10,7 @@ import { createHash, randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../tenancy/tenant-context.service';
 import { TenantConnectionService } from '../tenancy/tenant-connection.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { MfaService } from './mfa.service';
 import { PasswordPolicyService } from './password-policy.service';
 import { AuthTokens } from '@vaks-pm/shared';
@@ -72,7 +72,7 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
     private readonly mfa: MfaService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly policy: PasswordPolicyService,
     private readonly tenantCtx: TenantContext,
     private readonly tenantConn: TenantConnectionService,
@@ -698,7 +698,7 @@ export class AuthService {
    *     · mode `dedicated` → base courante (1 seule base) ;
    *     · mode `pooled`    → **chaque base tenant** (`<db>_<slug>`), nettoyée
    *       dans son propre contexte ALS pour router `PrismaService` /
-   *       `AdminSettingsService` dessus. Sans ça, le cron tournait hors contexte
+   *       `SettingsReaderService` dessus. Sans ça, le cron tournait hors contexte
    *       et ne touchait que la base de base — les sessions tenant ne mouraient
    *       jamais.
    *

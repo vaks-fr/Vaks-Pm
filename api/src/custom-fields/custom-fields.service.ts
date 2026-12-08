@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@db';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import {
   CUSTOM_FIELD_TYPES,
   CreateCustomFieldDto,
@@ -34,7 +34,7 @@ type EntityType = 'task' | 'project';
 export class CustomFieldsService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
   ) {}
 
   // ============================================================

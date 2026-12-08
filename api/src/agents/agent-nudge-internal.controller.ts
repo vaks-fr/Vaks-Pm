@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Patch, UseGuards } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { InternalTokenGuard } from '../notifications/internal-token.guard';
+import { InternalTokenGuard } from '../common/guards/internal-token.guard';
 
 /**
  * Endpoints internes (worker BullMQ → API) pour la file `agent-nudge`. Même

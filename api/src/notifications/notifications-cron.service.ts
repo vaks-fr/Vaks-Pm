@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import {
   NotificationsService,
   EMAIL_DELIVERY_RETENTION_DAYS,
@@ -14,7 +14,7 @@ import { TenantConnectionService } from '../tenancy/tenant-connection.service';
 import { TenantContext } from '../tenancy/tenant-context.service';
 import { TenantUrlService } from '../tenancy/tenant-url.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
-import { tenantDbLikePattern } from '../tenancy/tenant-db-name';
+import { listTenantSlugs } from '../tenancy/tenant-db-name';
 
 const HOUR_MS = 60 * 60 * 1000;
 const PURGE_BATCH = 5_000;
@@ -42,7 +42,7 @@ export class NotificationsCronService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly notifications: NotificationsService,
     private readonly tenancy: TenancyService,
     private readonly conn: TenantConnectionService,
@@ -132,22 +132,7 @@ export class NotificationsCronService implements OnModuleInit, OnModuleDestroy {
 
   /** Slugs des tenants (mode pooled) : énumère les bases `<db>_<slug>`. */
   private async tenantSlugs(): Promise<string[]> {
-    const base = process.env.DATABASE_URL;
-    if (!base) return [];
-    let dbName: string;
-    try {
-      dbName = new URL(base).pathname.replace(/^\//, '') || 'vakspm';
-    } catch {
-      return [];
-    }
-    // `\_` = underscore littéral (sinon `_` est un joker LIKE). Backslash =
-    // caractère d'échappement par défaut de LIKE en Postgres.
-    const rows = await this.prisma.$queryRawUnsafe<{ datname: string }[]>(
-      `SELECT datname FROM pg_database WHERE datname LIKE $1`,
-      tenantDbLikePattern(dbName),
-    );
-    // Le suffixe (avec underscores) re-mappe vers la même base via getClient.
-    return rows.map((r) => r.datname.slice(dbName.length + 1)).filter(Boolean);
+    return listTenantSlugs(this.prisma, process.env.DATABASE_URL, 'vakspm');
   }
 
   // ============================================================

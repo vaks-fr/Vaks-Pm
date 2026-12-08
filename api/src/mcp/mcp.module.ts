@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
-import { AdminModule } from '../admin/admin.module';
 import { CommonModule } from '../common/common.module';
 import { AuditLogsModule } from '../audit-logs/audit-logs.module';
 import { McpToolUsageService } from './mcp-tool-usage.service';
@@ -18,7 +17,7 @@ import { McpAdminController } from './mcp-admin.controller';
  * Voir le docstring de `McpToolQuotaInterceptor`.
  */
 @Module({
-  imports: [AdminModule, CommonModule, AuditLogsModule],
+  imports: [CommonModule, AuditLogsModule],
   controllers: [McpAdminController],
   providers: [
     McpToolUsageService,

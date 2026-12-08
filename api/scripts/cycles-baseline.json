@@ -1,0 +1,21 @@
+{
+  "largestCycle": 32,
+  "mutualPairs": [
+    "admin <-> agents",
+    "agent-runs <-> automations",
+    "agent-runs <-> mcp",
+    "agents <-> tasks",
+    "api-tokens <-> auth",
+    "audit-logs <-> auth",
+    "audit-logs <-> licensing",
+    "audit-logs <-> notifications",
+    "audit-logs <-> webhooks",
+    "auth <-> users",
+    "automations <-> risks",
+    "automations <-> tasks",
+    "automations <-> workload",
+    "deliverables <-> tasks",
+    "filesources <-> teams-provisioning",
+    "prisma <-> tenancy"
+  ]
+}

@@ -1,6 +1,6 @@
 import { Body, Controller, Post, UseGuards } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
-import { InternalTokenGuard } from '../notifications/internal-token.guard';
+import { InternalTokenGuard } from '../common/guards/internal-token.guard';
 import { SkipAudit } from '../audit-logs/audited.decorator';
 import { ExportsService } from './exports.service';
 

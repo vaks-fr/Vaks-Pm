@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { TeamsProvisioningService } from '../teams-provisioning/teams-provisioning.service';
 import { SlackProvisioningService } from '../slack-provisioning/slack-provisioning.service';
 import { GoogleChatProvisioningService } from '../google-chat-provisioning/google-chat-provisioning.service';
@@ -49,7 +49,7 @@ const ENABLED_KEYS: Record<CollabProvider, string> = {
 export class CollabProvisionService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly teams: TeamsProvisioningService,
     private readonly slack: SlackProvisioningService,
     private readonly gchat: GoogleChatProvisioningService,

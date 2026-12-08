@@ -47,12 +47,17 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!state) return;
+    // Phase de CAPTURE + stopPropagation sur Échap : la confirmation est au-dessus
+    // de tout, Échap ne doit fermer qu'elle (pas aussi le panneau ou la modale
+    // qui l'a ouverte). Même convention que les modales du détail de tâche.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close(false);
-      else if (e.key === 'Enter') close(true);
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        close(false);
+      } else if (e.key === 'Enter') close(true);
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [state, close]);
 
   return (

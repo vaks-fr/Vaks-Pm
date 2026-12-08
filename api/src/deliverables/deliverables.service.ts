@@ -10,7 +10,7 @@ import { Deliverable, Prisma, TaskStatus } from '@db';
 import { PrismaService } from '../prisma/prisma.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
 import { S3Service } from '../storage/s3.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { AuditLogService } from '../audit-logs/audit-log.service';
 import { TasksService } from '../tasks/tasks.service';
 import { CiWebhooksService } from '../ci-webhooks/ci-webhooks.service';
@@ -59,7 +59,7 @@ export class DeliverablesService {
     private readonly webhooks: WebhooksService,
     private readonly s3: S3Service,
     private readonly tasks: TasksService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly audit: AuditLogService,
     private readonly ci: CiWebhooksService,
   ) {}

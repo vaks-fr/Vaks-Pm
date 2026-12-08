@@ -3,7 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { UserStatus } from '@db';
 import * as argon2 from 'argon2';
 import { RolesService } from '../admin/roles.service';
-import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { PasswordPolicyService } from '../auth/password-policy.service';
 import { AuditLogService } from '../audit-logs/audit-log.service';
 import { AUDIT_ACTIONS, severityForAction } from '../audit-logs/audit-actions';
@@ -112,7 +112,7 @@ export class UsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly roles: RolesService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     @Inject(forwardRef(() => PasswordPolicyService))
     private readonly policy: PasswordPolicyService,
     private readonly audit: AuditLogService,

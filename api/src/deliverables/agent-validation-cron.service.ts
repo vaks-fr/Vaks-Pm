@@ -4,7 +4,7 @@ import { AuditLogService } from '../audit-logs/audit-log.service';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { TenantConnectionService } from '../tenancy/tenant-connection.service';
 import { TenantContext } from '../tenancy/tenant-context.service';
-import { tenantDbLikePattern } from '../tenancy/tenant-db-name';
+import { listTenantSlugs } from '../tenancy/tenant-db-name';
 
 const TICK_MS = 5 * 60 * 1000; // 5 min
 
@@ -71,11 +71,24 @@ export class AgentValidationCronService implements OnModuleInit, OnModuleDestroy
         select: { id: true, organizationId: true, taskId: true, validatorClaimedById: true },
       });
       if (!expired.length) return;
-      await this.prisma.deliverable.updateMany({
-        where: { id: { in: expired.map((e) => e.id) } },
-        data: { validatorClaimedById: null, validatorClaimedAt: null, validatorLeaseExpiresAt: null },
-      });
+      let released = 0;
       for (const e of expired) {
+        // Libération CONDITIONNELLE (même claimant, bail toujours expiré) : avec
+        // plusieurs répliques, ou si le validateur reprend le livrable entre la
+        // lecture et l'écriture, un `updateMany` par id effacerait un bail tout
+        // neuf et doublerait l'entrée d'audit. Seule l'instance qui libère
+        // effectivement (count === 1) journalise.
+        const res = await this.prisma.deliverable.updateMany({
+          where: {
+            id: e.id,
+            reviewStatus: 'PENDING',
+            validatorClaimedById: e.validatorClaimedById,
+            validatorLeaseExpiresAt: { lt: now },
+          },
+          data: { validatorClaimedById: null, validatorClaimedAt: null, validatorLeaseExpiresAt: null },
+        });
+        if (res.count !== 1) continue;
+        released++;
         void this.audit.log({
           organizationId: e.organizationId,
           action: 'agent.validation.lease_expired',
@@ -86,25 +99,13 @@ export class AgentValidationCronService implements OnModuleInit, OnModuleDestroy
           detail: { taskId: e.taskId, previousValidatorId: e.validatorClaimedById },
         });
       }
-      this.log.log(`validation sweep${tag}: ${expired.length} bail(s) expiré(s) libéré(s)`);
+      if (released) this.log.log(`validation sweep${tag}: ${released} bail(s) expiré(s) libéré(s)`);
     } catch (err) {
       this.log.warn(`validation sweep${tag} skipped: ${(err as Error).message}`);
     }
   }
 
   private async tenantSlugs(): Promise<string[]> {
-    const base = process.env.DATABASE_URL;
-    if (!base) return [];
-    let dbName: string;
-    try {
-      dbName = new URL(base).pathname.replace(/^\//, '') || 'vakspm';
-    } catch {
-      return [];
-    }
-    const rows = await this.prisma.$queryRawUnsafe<{ datname: string }[]>(
-      `SELECT datname FROM pg_database WHERE datname LIKE $1`,
-      tenantDbLikePattern(dbName),
-    );
-    return rows.map((r) => r.datname.slice(dbName.length + 1)).filter(Boolean);
+    return listTenantSlugs(this.prisma, process.env.DATABASE_URL, 'vakspm');
   }
 }

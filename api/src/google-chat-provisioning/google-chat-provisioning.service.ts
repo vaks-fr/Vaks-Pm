@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminSettingsService } from '../admin/admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { TenantUrlService } from '../tenancy/tenant-url.service';
 import { GoogleChatClient } from './google-chat-client';
 import {
@@ -54,11 +55,12 @@ export class GoogleChatProvisioningService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: AdminSettingsService,
+    private readonly reader: SettingsReaderService,
     private readonly tenantUrl: TenantUrlService,
   ) {}
 
   private async getConfig(orgId: string): Promise<GoogleChatConfig> {
-    const all = await this.settings.getAll(orgId);
+    const all = await this.reader.getAll(orgId);
     const str = (k: string, d: string) => (typeof all[k] === 'string' ? (all[k] as string).trim() : d);
     const authMode: GoogleAuthMode = all['gchat.provisioning.authMode'] === 'wif' ? 'wif' : 'sa_key';
     return {
@@ -94,7 +96,7 @@ export class GoogleChatProvisioningService {
           'Mode Workload Identity : audience du pool, issuer et clé de signature requis (générer la clé, puis renseigner l’audience).',
         );
       }
-      const signingKeyPem = await this.settings.getDecryptedSecret(orgId, WIF_SIGNING_KEY_KEY);
+      const signingKeyPem = await this.reader.getDecryptedSecret(orgId, WIF_SIGNING_KEY_KEY);
       if (!signingKeyPem) {
         throw new BadRequestException('Mode Workload Identity : clé de signature non générée (bouton « Générer la clé »).');
       }
@@ -108,7 +110,7 @@ export class GoogleChatProvisioningService {
         scopes,
       });
     }
-    const privateKeyPem = await this.settings.getDecryptedSecret(orgId, PRIVATE_KEY_KEY);
+    const privateKeyPem = await this.reader.getDecryptedSecret(orgId, PRIVATE_KEY_KEY);
     if (!privateKeyPem) throw new BadRequestException('Clé privée du compte de service non configurée.');
     return new SaKeyTokenProvider({
       clientEmail: cfg.serviceAccountEmail,

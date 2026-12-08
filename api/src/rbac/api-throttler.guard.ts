@@ -1,7 +1,7 @@
 import { ExecutionContext, Injectable, Logger } from '@nestjs/common';
 import { ThrottlerException, ThrottlerGuard, ThrottlerRequest } from '@nestjs/throttler';
 import type { Request } from 'express';
-import { extractBearer, isApiToken, tokenIdentity } from '../auth/bearer.util';
+import { extractBearer, isApiToken, tokenIdentity } from '../common/bearer.util';
 
 const int = (v: string | undefined, def: number): number => {
   const n = parseInt(v ?? '', 10);

@@ -1,12 +1,12 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { AdminSettingsService } from './admin-settings.service';
+import { SettingsReaderService } from '../settings/settings-reader.service';
 import { DataManagementService } from './data-management.service';
 import { TenancyService } from '../tenancy/tenancy.service';
 import { TenantConnectionService } from '../tenancy/tenant-connection.service';
 import { TenantContext } from '../tenancy/tenant-context.service';
 import { getEmailQueue } from '../notifications/email-queue';
-import { tenantDbLikePattern } from '../tenancy/tenant-db-name';
+import { listTenantSlugs } from '../tenancy/tenant-db-name';
 
 const TICK_MS = 6 * 60 * 60 * 1000; // 6 h
 
@@ -24,7 +24,7 @@ export class DataPurgeCronService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly settings: AdminSettingsService,
+    private readonly settings: SettingsReaderService,
     private readonly data: DataManagementService,
     private readonly tenancy: TenancyService,
     private readonly conn: TenantConnectionService,
@@ -93,18 +93,6 @@ export class DataPurgeCronService implements OnModuleInit, OnModuleDestroy {
 
   /** Slugs des tenants (mode pooled) : énumère les bases `<db>_<slug>`. */
   private async tenantSlugs(): Promise<string[]> {
-    const base = process.env.DATABASE_URL;
-    if (!base) return [];
-    let dbName: string;
-    try {
-      dbName = new URL(base).pathname.replace(/^\//, '') || 'vakspm';
-    } catch {
-      return [];
-    }
-    const rows = await this.prisma.$queryRawUnsafe<{ datname: string }[]>(
-      `SELECT datname FROM pg_database WHERE datname LIKE $1`,
-      tenantDbLikePattern(dbName),
-    );
-    return rows.map((r) => r.datname.slice(dbName.length + 1)).filter(Boolean);
+    return listTenantSlugs(this.prisma, process.env.DATABASE_URL, 'vakspm');
   }
 }
