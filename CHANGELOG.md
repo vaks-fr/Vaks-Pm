@@ -2,6 +2,18 @@
 
 User-facing changes, most recent first.
 
+## 2026-12-18-3 — 2026-12-18
+
+### Security
+- Frontend build tooling updated (Vite 8.3.7+) to fix a critical vulnerability
+  in the Vite development server when it is exposed on the network
+  (GHSA-p4f5-76q4-ffq7). Production images were not affected: the web app is
+  served as static files.
+- `semver` pinned to 7.8.6+ (GHSA-rfgr-cjwv-66j6); no known vulnerability in
+  the published dependency tree.
+- Reverse proxy updated to **Traefik v3.7.23** in the Swarm stack, the cluster
+  generator and the DMZ compose file.
+
 ## 2026-12-08-5 — 2026-12-08
 
 ### Fixes

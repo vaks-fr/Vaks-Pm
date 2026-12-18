@@ -16,6 +16,7 @@ web/certs/
 # Filled deployment manifests (contain IPs / users / admin creds) — never commit.
 # Only the *.example.* templates are versioned.
 infra/cluster.json
+infra/cluster.unenc.json
 infra/single.env
 infra/org-bootstrap.json
 out/
